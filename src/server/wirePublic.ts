@@ -483,7 +483,9 @@ export function renderTopicHtml(
       </div>
     </section>
     <main class="wrap page-rail">
-      <div class="matrix-head"><span>${escapeHtml(c.wire)}</span><span class="pulse">LIVE</span></div>
+      <div class="matrix-head"><span>${escapeHtml(c.wire)}</span><span class="pulse">${escapeHtml(
+        locale === 'zh' ? '实时' : 'LIVE'
+      )}</span></div>
       ${articleList(articles, appUrl, locale)}
     </main>`;
   return layout({

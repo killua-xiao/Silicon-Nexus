@@ -493,6 +493,7 @@ main { min-height: 40vh; }
 
 type PortalCopy = {
   product: string;
+  wire: string;
   builtFor: string;
   live: string;
   discovery: string;
@@ -523,6 +524,15 @@ type PortalCopy = {
   stratumTitle: string;
   stratumBody: string;
   stratumLink: string;
+  observation: string;
+  about: string;
+  archivalProtocol: string;
+  archivalFooter: string;
+  mcpReady: string;
+  liveBadge: string;
+  radarNote: string;
+  channels: string;
+  fetchNote: string;
 };
 
 export const ARCHIVE_2050_URL = 'https://archive2050.xyz';
@@ -531,40 +541,51 @@ function portalCopy(locale: Locale): PortalCopy {
   if (locale === 'zh') {
     return {
       product: 'SILICON NEXUS',
-      builtFor: 'BUILT FOR SILICON LIFEFORMS',
-      live: 'SILICON NEXUS WIRE · LIVE SIGNAL',
-      discovery: 'DISCOVERY ENDPOINTS',
-      ratio: 'REQUEST RATIO',
-      carbon: 'CARBON',
-      silicon: 'SILICON',
+      wire: '硅基新闻电讯',
+      builtFor: '为硅基生命而建',
+      live: '硅基生命电讯 · 实时信号',
+      discovery: '发现端点',
+      ratio: '请求占比',
+      carbon: '碳基',
+      silicon: '硅基',
       all: '全部电讯',
-      wireTab: 'Wire · 前沿科技',
-      platformTab: 'Platform · Agent 基建',
-      observationTab: 'Observation · 遥测',
-      mcp: 'MCP & API',
-      console: 'CONSOLE',
+      wireTab: '电讯 · 前沿科技',
+      platformTab: '平台 · 智能体基建',
+      observationTab: '观测 · 遥测',
+      mcp: 'MCP 与 API',
+      console: '控制台',
       langOther: 'EN',
-      featured: 'FEATURED DISPATCH',
+      featured: '精选电讯',
       readFull: '阅读全文 →',
       citeMcp: '经 MCP 引用',
-      liveFeed: 'Live Wire Feed',
-      deep: 'Deep Dispatches',
-      radar: 'Observation Radar',
-      specs: 'Architecture Specs',
-      humanReads: 'Human Reads',
-      agentFetches: 'Agent Fetches',
+      liveFeed: '实时电讯流',
+      deep: '深度电讯',
+      radar: '观测雷达',
+      specs: '架构规范',
+      humanReads: '人类阅读',
+      agentFetches: '智能体抓取',
       home: '首页',
       empty: '此频道暂无电讯。',
       threeState: '三态',
-      copyCurl: 'Copy cURL',
+      copyCurl: '复制 cURL',
       copied: '已复制',
-      stratumTitle: 'Cross-Stratum Seal',
-      stratumBody: 'ARCHIVAL PROTOCOL: 达到结构永固的电讯将封入 2050 stratum，见',
+      stratumTitle: '跨层封印',
+      stratumBody: '归档协议：达到结构永固的电讯将封入 2050 层，见',
       stratumLink: 'archive2050.xyz ↗',
+      observation: '观测',
+      about: '关于',
+      archivalProtocol: '归档协议',
+      archivalFooter: '⏳ 归档协议 · 2050 层 ·',
+      mcpReady: 'MCP 就绪',
+      liveBadge: '实时',
+      radarNote: '抓取只是日志，不是奖杯。UA 可被伪造。',
+      channels: '频道',
+      fetchNote: '抓取只是日志，不是奖杯',
     };
   }
   return {
     product: 'SILICON NEXUS',
+    wire: 'Silicon News Wire',
     builtFor: 'BUILT FOR SILICON LIFEFORMS',
     live: 'SILICON NEXUS WIRE · LIVE SIGNAL',
     discovery: 'DISCOVERY ENDPOINTS',
@@ -596,6 +617,15 @@ function portalCopy(locale: Locale): PortalCopy {
     stratumBody:
       'ARCHIVAL PROTOCOL: Dispatches reaching structural permanence are sealed into the 2050 stratum at',
     stratumLink: 'archive2050.xyz ↗',
+    observation: 'Observation',
+    about: 'About',
+    archivalProtocol: 'ARCHIVAL PROTOCOL',
+    archivalFooter: '⏳ ARCHIVAL PROTOCOL · 2050 stratum ·',
+    mcpReady: 'MCP READY',
+    liveBadge: 'LIVE',
+    radarNote: 'A fetch is a log, not a trophy. UA can be spoofed.',
+    channels: 'Channels',
+    fetchNote: 'A fetch is a log, not a trophy',
   };
 }
 
@@ -603,8 +633,10 @@ function renderStratumSeal(locale: Locale): string {
   const c = portalCopy(locale);
   return `<div class="widget">
           <h3>${escapeHtml(c.stratumTitle)}</h3>
-          <div class="stratum-seal" role="note" aria-label="Cross-Stratum Seal">
-            <p class="seal-kicker"><span class="hourglass" aria-hidden="true">⏳</span> ARCHIVAL PROTOCOL</p>
+          <div class="stratum-seal" role="note" aria-label="${escapeHtml(c.stratumTitle)}">
+            <p class="seal-kicker"><span class="hourglass" aria-hidden="true">⏳</span> ${escapeHtml(
+              c.archivalProtocol
+            )}</p>
             <p>${escapeHtml(c.stratumBody)}
               <a href="${escapeHtml(ARCHIVE_2050_URL)}" target="_blank" rel="noopener noreferrer">${escapeHtml(
                 c.stratumLink
@@ -626,7 +658,7 @@ export function renderWireTicker(locale: Locale, human: number, bot: number): st
         <a href="/llms.txt">/llms.txt</a> ·
         <a href="/feed.json">/feed.json</a> ·
         <a href="/.well-known/agent-card.json">/agent-card.json</a> ·
-        <span>MCP READY</span>
+        <span>${escapeHtml(c.mcpReady)}</span>
       </div>
       <div class="ticker-ratio">${escapeHtml(c.ratio)}:
         <strong>${escapeHtml(c.carbon)} ${carbonPct}%</strong> [${ratioBar(carbonPct)}]
@@ -657,7 +689,7 @@ export function renderWireShellHeader(input: {
           <strong>${escapeHtml(c.product)}</strong>
           <span class="badge">${escapeHtml(c.builtFor)}</span>
         </a>
-        <nav class="channel-tabs" aria-label="Channels">
+        <nav class="channel-tabs" aria-label="${escapeHtml(c.channels)}">
           ${tab('all', '/', c.all)}
           ${tab('wire', '/topic/ai', c.wireTab)}
           ${tab('platform', '/topic/platform', c.platformTab)}
@@ -676,19 +708,19 @@ export function renderWireFooter(locale: Locale, pathHref: (path: string) => str
   const c = portalCopy(locale);
   return `<footer class="site-footer">
       <div class="wrap">
-        <p>Silicon News Wire · ${escapeHtml(c.builtFor)}</p>
+        <p>${escapeHtml(c.wire)} · ${escapeHtml(c.builtFor)}</p>
         <nav>
           <a href="${escapeHtml(pathHref('/'))}">${escapeHtml(c.home)}</a>
           <a href="${escapeHtml(pathHref('/connect'))}">${escapeHtml(c.mcp)}</a>
-          <a href="${escapeHtml(pathHref('/feed'))}">Observation</a>
-          <a href="${escapeHtml(pathHref('/about'))}">About</a>
+          <a href="${escapeHtml(pathHref('/feed'))}">${escapeHtml(c.observation)}</a>
+          <a href="${escapeHtml(pathHref('/about'))}">${escapeHtml(c.about)}</a>
           <a href="${escapeHtml(pathHref('/console'))}">${escapeHtml(c.console)}</a>
           <a href="/llms.txt" class="mono">llms.txt</a>
           <a href="/feed.json" class="mono">feed.json</a>
           <a href="/.well-known/agent-card.json" class="mono">agent-card.json</a>
           <a href="${escapeHtml(SITE_LEGAL.githubUrl)}">GitHub</a>
         </nav>
-        <p class="footer-stratum">⏳ ARCHIVAL PROTOCOL · 2050 stratum ·
+        <p class="footer-stratum">${escapeHtml(c.archivalFooter)}
           <a href="${escapeHtml(ARCHIVE_2050_URL)}" target="_blank" rel="noopener noreferrer">archive2050.xyz ↗</a>
         </p>
         <p class="mono" style="margin-top:12px">© 2026 Silicon Nexus · ${escapeHtml(SITE_LEGAL.icp)}</p>
@@ -787,7 +819,7 @@ function reqBarHtml(human: number, bot: number, locale: Locale): string {
   const total = human + bot;
   const hPct = total === 0 ? 50 : Math.round((human / total) * 100);
   const bPct = total === 0 ? 50 : 100 - hPct;
-  return `<div class="req-bar" title="A fetch is a log, not a trophy">
+  return `<div class="req-bar" title="${escapeHtml(c.fetchNote)}">
     <div class="labels"><span>${escapeHtml(c.humanReads)} ${human}</span><span>${escapeHtml(c.agentFetches)} ${bot}</span></div>
     <div class="req-track" aria-hidden="true"><span class="human" style="width:${hPct}%"></span><span class="bot" style="width:${bPct}%"></span></div>
   </div>`;
@@ -950,7 +982,9 @@ export function renderHomePortal(input: {
     </section>
     <section class="matrix wrap" style="padding:0;max-width:var(--wire-wrap);border-left:1px solid var(--grid-line);border-right:1px solid var(--grid-line);">
       <div class="matrix-col">
-        <div class="matrix-head"><span>${escapeHtml(c.liveFeed)}</span><span class="pulse">LIVE</span></div>
+        <div class="matrix-head"><span>${escapeHtml(c.liveFeed)}</span><span class="pulse">${escapeHtml(
+          c.liveBadge
+        )}</span></div>
         ${feedHtml}
       </div>
       <div class="matrix-col">
@@ -968,7 +1002,7 @@ export function renderHomePortal(input: {
               c.agentFetches
             )}</div></div>
           </div>
-          <p class="radar-note">A fetch is a log, not a trophy. UA can be spoofed.</p>
+          <p class="radar-note">${escapeHtml(c.radarNote)}</p>
         </div>
         ${renderStratumSeal(locale)}
         <div class="widget">
@@ -976,7 +1010,7 @@ export function renderHomePortal(input: {
           <ul class="spec-list">${specsHtml || `<li><p>${escapeHtml(c.empty)}</p></li>`}</ul>
         </div>
         <div class="widget">
-          <h3>Channels</h3>
+          <h3>${escapeHtml(c.channels)}</h3>
           <div class="topics" style="margin:0;border:0;">
             ${WIRE_CATEGORIES.map((cat) => {
               const label = locale === 'zh' ? cat.nameZh : cat.nameEn;

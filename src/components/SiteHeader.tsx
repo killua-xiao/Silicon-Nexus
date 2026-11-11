@@ -23,7 +23,7 @@ function ProtocolTicker() {
         </div>
         <div className="ticker-disco">
           {c.discovery}: <a href="/llms.txt">/llms.txt</a> · <a href="/feed.json">/feed.json</a> ·{' '}
-          <a href="/.well-known/agent-card.json">/agent-card.json</a> · <span>MCP READY</span>
+          <a href="/.well-known/agent-card.json">/agent-card.json</a> · <span>{c.mcpReady}</span>
         </div>
         <div className="ticker-ratio">
           {c.ratio}: <strong>{c.carbon} 50%</strong> [■■■■□□□□] <strong>{c.silicon} 50%</strong>
@@ -92,7 +92,7 @@ export function SiteHeader({
       <header className="site-header">
         <div className="wrap">
           <BrandMark />
-          <nav className="channel-tabs" aria-label="Channels">
+          <nav className="channel-tabs" aria-label={c.channels}>
             {tab('all', '/', c.all)}
             {tab('wire', '/topic/ai', c.wireTab)}
             {tab('platform', '/topic/platform', c.platformTab)}

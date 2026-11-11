@@ -35,7 +35,7 @@ export function SiteFooter() {
           </a>
         </nav>
         <p className="footer-stratum">
-          ⏳ ARCHIVAL PROTOCOL · 2050 stratum ·{' '}
+          {c.archivalFooter}{' '}
           <a href={ARCHIVE_2050_URL} target="_blank" rel="noopener noreferrer">
             archive2050.xyz ↗
           </a>

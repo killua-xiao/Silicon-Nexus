@@ -314,9 +314,12 @@ describe('Silicon News Wire phase 1', { concurrency: 1 }, () => {
       const zhHome = await fetch(`${base}/?lang=zh`);
       const zhHtml = await zhHome.text();
       assert.match(zhHtml, /碳基可读，硅基原生/);
-      assert.match(zhHtml, /BUILT FOR SILICON LIFEFORMS/);
+      assert.match(zhHtml, /为硅基生命而建/);
       assert.match(zhHtml, /全部电讯|人工智能|前沿科技|硅基生命/);
+      assert.match(zhHtml, /精选电讯|实时电讯流|观测雷达|架构规范/);
       assert.match(zhHtml, /阅读全文|经 MCP 引用/);
+      assert.match(zhHtml, /人类阅读|智能体抓取|归档协议|发现端点/);
+      assert.doesNotMatch(zhHtml, /FEATURED DISPATCH|Live Wire Feed|Human Reads|Architecture Specs/);
 
       const enHome = await fetch(`${base}/?lang=en`);
       const enHtml = await enHome.text();

@@ -63,9 +63,13 @@ describe('shared public chrome', () => {
       ]
     );
     const zh = chromeCopy('zh');
-    assert.equal(zh.builtFor, 'BUILT FOR SILICON LIFEFORMS');
+    assert.equal(zh.builtFor, '为硅基生命而建');
     assert.equal(zh.connect, 'MCP 与 API');
     assert.equal(zh.observation, '观测');
+    assert.equal(zh.all, '全部电讯');
+    assert.match(zh.live, /实时信号/);
+    assert.equal(zh.mcpReady, 'MCP 就绪');
+    assert.equal(zh.channels, '频道');
   });
 
   test('aria-current follows the public route', () => {

@@ -31,14 +31,18 @@ export type ChromeCopy = {
   wireTab: string;
   platformTab: string;
   observationTab: string;
+  mcpReady: string;
+  archivalProtocol: string;
+  archivalFooter: string;
+  channels: string;
 };
 
 export function chromeCopy(locale: Locale): ChromeCopy {
   if (locale === 'zh') {
     return {
       product: 'Silicon Nexus',
-      wire: 'Silicon News Wire',
-      builtFor: 'BUILT FOR SILICON LIFEFORMS',
+      wire: '硅基新闻电讯',
+      builtFor: '为硅基生命而建',
       home: '首页',
       connect: 'MCP 与 API',
       observation: '观测',
@@ -47,15 +51,19 @@ export function chromeCopy(locale: Locale): ChromeCopy {
       docs: '文档',
       langOther: 'EN',
       langOtherCode: 'en',
-      live: 'SILICON NEXUS WIRE · LIVE SIGNAL',
-      discovery: 'DISCOVERY',
-      ratio: 'RATIO',
-      carbon: 'CARBON',
-      silicon: 'SILICON',
-      all: 'All Dispatches',
-      wireTab: 'Wire (Frontier Tech)',
-      platformTab: 'Platform (Agent Infrastructure)',
-      observationTab: 'Observation (Telemetry)',
+      live: '硅基生命电讯 · 实时信号',
+      discovery: '发现端点',
+      ratio: '请求占比',
+      carbon: '碳基',
+      silicon: '硅基',
+      all: '全部电讯',
+      wireTab: '电讯 · 前沿科技',
+      platformTab: '平台 · 智能体基建',
+      observationTab: '观测 · 遥测',
+      mcpReady: 'MCP 就绪',
+      archivalProtocol: '归档协议',
+      archivalFooter: '⏳ 归档协议 · 2050 层 ·',
+      channels: '频道',
     };
   }
   return {
@@ -79,6 +87,10 @@ export function chromeCopy(locale: Locale): ChromeCopy {
     wireTab: 'Wire (Frontier Tech)',
     platformTab: 'Platform (Agent Infrastructure)',
     observationTab: 'Observation (Telemetry)',
+    mcpReady: 'MCP READY',
+    archivalProtocol: 'ARCHIVAL PROTOCOL',
+    archivalFooter: '⏳ ARCHIVAL PROTOCOL · 2050 stratum ·',
+    channels: 'Channels',
   };
 }
 
@@ -265,7 +277,7 @@ export function renderSiteHeaderHtml(input: {
           <a href="/llms.txt">/llms.txt</a> ·
           <a href="/feed.json">/feed.json</a> ·
           <a href="/.well-known/agent-card.json">/agent-card.json</a> ·
-          <span>MCP READY</span>
+          <span>${escapeHtml(c.mcpReady)}</span>
         </div>
         <div class="ticker-ratio">${escapeHtml(c.ratio)}:
           <strong>${escapeHtml(c.carbon)} 50%</strong> [■■■■□□□□]
@@ -317,7 +329,7 @@ export function renderSiteFooterHtml(input: {
           ${discovery}
           <a href="${escapeHtml(SITE_LEGAL.githubUrl)}">GitHub</a>
         </nav>
-        <p class="footer-stratum">⏳ ARCHIVAL PROTOCOL · 2050 stratum ·
+        <p class="footer-stratum">${escapeHtml(c.archivalFooter)}
           <a href="${escapeHtml(ARCHIVE_2050_URL)}" target="_blank" rel="noopener noreferrer">archive2050.xyz ↗</a>
         </p>
         <p class="mono" style="margin-top:12px">© 2026 Silicon Nexus · ${escapeHtml(SITE_LEGAL.icp)}</p>
