@@ -576,9 +576,24 @@ export async function composeBilingualBriefs(input: {
   const translatedParas = canTranslate
     ? await translateLines(primaryParas, input.sourceLang, otherLang)
     : primaryParas.slice();
+  const paraOk = translatedParas.map(
+    (p, i) => !translationLooksFailed(primaryParas[i] || '', p, otherLang)
+  );
+  const okCount = paraOk.filter(Boolean).length;
+  // Accept majority success (free providers can drop a chunk under rate limits)
+  // instead of discarding the whole Chinese brief for one failed paragraph.
   const translationOk =
     canTranslate &&
-    translatedParas.every((p, i) => !translationLooksFailed(primaryParas[i] || '', p, otherLang));
+    okCount > 0 &&
+    okCount >= Math.max(1, Math.ceil(primaryParas.length * 0.5));
+  const usableParas = translationOk
+    ? translatedParas.map((p, i) => {
+        if (paraOk[i]) return p;
+        return otherLang === 'zh'
+          ? '（本段译文暂缺，完整英文电讯见默认英文版。）'
+          : '(This paragraph is temporarily unavailable in English; see the Chinese edition.)';
+      })
+    : translatedParas;
 
   let otherBody: string;
   let otherSummary: string;
@@ -586,16 +601,15 @@ export async function composeBilingualBriefs(input: {
 
   if (translationOk) {
     otherBody = wrapBriefBody(
-      translatedParas,
+      usableParas,
       otherLang,
       input.sourceName,
       otherLang === input.sourceLang ? input.title : headlineOther,
       input.link
     );
+    const summarySrc = usableParas.find((p, i) => paraOk[i]) || usableParas[0] || primary.summary;
     otherSummary =
-      translatedParas[0] && translatedParas[0].length > 220
-        ? `${translatedParas[0].slice(0, 217)}…`
-        : translatedParas[0] || primary.summary;
+      summarySrc && summarySrc.length > 220 ? `${summarySrc.slice(0, 217)}…` : summarySrc || primary.summary;
     otherFacts = await translateLines(primary.keyFacts, input.sourceLang, otherLang);
   } else if (otherLang === 'zh') {
     // EN→ZH unavailable: keep Chinese chrome + short pointer, never paste English as 电讯正文 long-term ideal,

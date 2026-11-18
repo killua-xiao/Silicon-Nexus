@@ -11,12 +11,25 @@ import {
   renderTopicHtml,
   topicListPayload,
 } from './wirePublic.ts';
+import { ARCHITECTURE_SPEC_ORDER } from './wirePortalUi.ts';
 import {
   getPublishedArticleBySlug,
   listPublishedArticles,
   recordArticleObservation,
 } from './wireStore.ts';
-import { isWireCategorySlug, type WireAudience } from './wireTypes.ts';
+import { isWireCategorySlug, type WireAudience, type WireArticle } from './wireTypes.ts';
+
+/** Homepage needs recent wire hits plus foundational architecture specs (older seeds). */
+function loadHomeArticles(): WireArticle[] {
+  const recent = listPublishedArticles({ limit: 120 });
+  const bySlug = new Map(recent.map((a) => [a.slug, a]));
+  for (const slug of ARCHITECTURE_SPEC_ORDER) {
+    if (bySlug.has(slug)) continue;
+    const row = getPublishedArticleBySlug(slug);
+    if (row) bySlug.set(slug, row);
+  }
+  return [...bySlug.values()];
+}
 
 function resolveLocale(req: Request): Locale {
   const q = String(req.query.lang || '').trim().toLowerCase();
@@ -57,7 +70,7 @@ function sendHtml(res: Response, html: string, status = 200): void {
 export function registerWireRoutes(app: Express, appUrl: string): void {
   app.get('/', (req, res) => {
     const locale = resolveLocale(req);
-    const articles = listPublishedArticles();
+    const articles = loadHomeArticles();
     sendHtml(res, renderHomeHtml(appUrl, articles, locale));
   });
 

@@ -210,6 +210,13 @@ export const ALWAYS_ON_TOPIC_SOURCE_IDS = new Set([
   'interconnects',
 ]);
 
+/**
+ * Consumer gaming / entertainment promos — must not land in Chips or AI.
+ * Checked before TOPIC_RULES so "AI tablet" game tie-ins and Steam launches demote.
+ */
+const CONSUMER_GAMING_RE =
+  /\bSteam\b|\bXGP\b|Xbox Game Pass|PlayStation|Nintendo|\bpuzzle game\b|narrative puzzle|released on Steam|game pass|定制版.*(?:平板|手机)|(?:平板|手机).*定制版|游戏[《「]?|燕云十六声|Where Winds Meet|Hope in the City|希望之城|Legion Y700|拯救者.*(?:平板|游戏)|游戏平板|发售.*Steam|Steam.*发售/i;
+
 const TOPIC_RULES: Array<{ category: WireCategorySlug; patterns: RegExp[] }> = [
   {
     category: 'robotics',
@@ -219,9 +226,10 @@ const TOPIC_RULES: Array<{ category: WireCategorySlug; patterns: RegExp[] }> = [
     category: 'chips',
     patterns: [
       /semiconductor/i,
-      /chip\b/i,
-      /GPU/i,
-      /NVIDIA|TSMC|ASML|HBM/i,
+      /\bchipsets?\b/i,
+      /\bchips?\b/i,
+      /\bGPUs?\b/,
+      /\bNVIDIA\b|\bTSMC\b|\bASML\b|\bHBM\d?\b/i,
       /算力/,
       /芯片/,
       /晶圆/,
@@ -336,10 +344,28 @@ export function parseRssItems(xml: string): RssItem[] {
   return items;
 }
 
+export function isConsumerGamingPromo(title: string, summary: string): boolean {
+  return CONSUMER_GAMING_RE.test(`${title}\n${summary}`);
+}
+
 export function classifyCategory(title: string, summary: string, fallback: WireCategorySlug): WireCategorySlug {
   const blob = `${title}\n${summary}`;
+  // Demote consumer gaming / entertainment promos out of Chips & AI frontier feeds.
+  if (isConsumerGamingPromo(title, summary)) {
+    if (fallback === 'chips' || fallback === 'ai') return 'frontier';
+    return fallback === 'robotics' ? 'frontier' : fallback;
+  }
   for (const rule of TOPIC_RULES) {
-    if (rule.patterns.some((p) => p.test(blob))) return rule.category;
+    if (rule.patterns.some((p) => p.test(blob))) {
+      // Second gate: a weak "AI" token inside a gaming promo must not win.
+      if (
+        (rule.category === 'ai' || rule.category === 'chips') &&
+        isConsumerGamingPromo(title, summary)
+      ) {
+        continue;
+      }
+      return rule.category;
+    }
   }
   return fallback;
 }

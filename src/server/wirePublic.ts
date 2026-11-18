@@ -2,7 +2,6 @@ import { chromeCopy, type ChromeNavKey } from '../chrome/siteChrome.ts';
 import type { Locale } from '../i18n/messages.ts';
 import { localizeWireArticle, type LocalizedWireArticle } from './wireLocalize.ts';
 import {
-  aggregateObservations,
   categoryLabel,
   formatWireDate,
   renderHomePortal,
@@ -12,6 +11,7 @@ import {
   wirePortalCss,
   WIRE_WRAP_PX,
 } from './wirePortalUi.ts';
+import { sumAllObservations } from './wireStore.ts';
 import {
   WIRE_CATEGORIES,
   WIRE_OBSERVATION_NOTE,
@@ -266,7 +266,7 @@ function layout(input: {
   body: string;
   active?: ChromeNavKey | 'topic' | 'article' | 'home';
   activeChannel?: string;
-  articles?: WireArticle[];
+  observations?: { human: number; bot: number };
 }): string {
   const base = input.appUrl.replace(/\/$/, '');
   const alternates = input.alternates || [];
@@ -274,7 +274,7 @@ function layout(input: {
   const langHref =
     input.locale === 'zh' ? `${input.canonical}?lang=en` : `${input.canonical}?lang=zh`;
   const pathHref = (path: string) => href(path, input.locale);
-  const obs = aggregateObservations(input.articles || []);
+  const obs = input.observations ?? sumAllObservations();
   const altLinks = alternates
     .map(
       (a) =>
@@ -290,6 +290,12 @@ function layout(input: {
   return `<!doctype html>
 <html lang="${input.locale === 'zh' ? 'zh-CN' : 'en'}">
   <head>
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-KH4HSNCW"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtml(input.title)}</title>
@@ -313,6 +319,7 @@ function layout(input: {
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
     ${ld}
     ${input.extraHead || ''}
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-3917826338167569" crossorigin="anonymous"></script>
     <style>${wireCss()}</style>
   </head>
   <body>
@@ -327,6 +334,8 @@ function layout(input: {
     ${input.body}
     ${renderWireFooter(input.locale, pathHref)}
     <p style="display:none">${escapeHtml(base)}</p>
+    <link rel="stylesheet" href="/silicon-view-engine.css" />
+    <script defer src="/silicon-view-engine.js"></script>
   </body>
 </html>
 `;
@@ -440,7 +449,8 @@ function articleList(articles: WireArticle[], appUrl: string, locale: Locale): s
 export function renderHomeHtml(appUrl: string, articles: WireArticle[], locale: Locale): string {
   const c = copyFor(locale);
   const base = appUrl.replace(/\/$/, '');
-  const body = renderHomePortal({ appUrl, articles, locale });
+  const observations = sumAllObservations();
+  const body = renderHomePortal({ appUrl, articles, locale, observations });
   return layout({
     appUrl,
     locale,
@@ -450,7 +460,7 @@ export function renderHomeHtml(appUrl: string, articles: WireArticle[], locale: 
     ogType: 'website',
     active: 'home',
     activeChannel: 'all',
-    articles,
+    observations,
     jsonLd: [collectionJsonLd(appUrl, c.wire, c.sub)],
     alternates: [
       { href: `${base}/feed.json`, type: 'application/feed+json', title: c.wire },
@@ -497,7 +507,6 @@ export function renderTopicHtml(
     active: 'topic',
     activeChannel:
       category === 'platform' || category === 'observation' ? category : category === 'wire' ? 'wire' : 'wire',
-    articles,
     jsonLd: [
       collectionJsonLd(appUrl, `${c.wire} · ${name}`, blurb),
       breadcrumbJsonLd(appUrl, [
@@ -587,7 +596,6 @@ export function renderArticleHtml(appUrl: string, article: WireArticle, locale: 
     canonical,
     ogType: 'article',
     active: 'article',
-    articles: [article],
     jsonLd: [
       newsArticleJsonLd(appUrl, view),
       breadcrumbJsonLd(appUrl, [

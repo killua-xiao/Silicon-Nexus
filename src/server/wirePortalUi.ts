@@ -17,8 +17,30 @@ export const ARCHITECTURE_SLUGS = new Set([
   'a-fetch-is-a-log-not-a-trophy',
 ]);
 
+/** Ordered catalog for the Architecture Specs widget (plus /llms.txt). */
+export const ARCHITECTURE_SPEC_ORDER = [
+  'how-to-cite-a-wire-dispatch',
+  'the-body-still-outlives-the-session',
+  'a-fetch-is-a-log-not-a-trophy',
+  'readable-by-carbon-native-to-silicon',
+] as const;
+
 /** Hero FEATURED DISPATCH considers articles published within this many days. */
 export const FEATURED_RECENCY_DAYS = 7;
+
+/** Deep Dispatches engagement window. */
+export const DEEP_RECENCY_HOURS = 72;
+
+const PLACEHOLDER_SUMMARY_RE =
+  /Paraphrased Silicon News Wire brief filed from|Open the Chinese edition \(\?lang=zh\) for the full editorial rewrite/i;
+
+const DEEP_SOURCE_RE =
+  /Semiconductor Engineering|Ars Technica|OpenAI News|DeepMind|Quanta|MIT Technology Review|IEEE Spectrum|Google Research|BAIR|Hugging Face|Lil'?Log|Interconnects|Synced|量子位|机器之心/i;
+
+const DEEP_CATEGORY = new Set<WireCategorySlug>(['platform', 'observation', 'silicon', 'wire']);
+
+const SOURCE_BOILERPLATE_RE =
+  /^(Source desk:|信息来源：|Category:|Published:|Publisher:|agent_citable:|Full wording and context|完整措辞|完整细节|Original filing language|This is an original brief|本文为原创简讯)/i;
 
 function signalScore(article: WireArticle): number {
   return (article.observations?.human || 0) * 2 + (article.observations?.bot || 0);
@@ -34,17 +56,150 @@ function byRecency(a: WireArticle, b: WireArticle): number {
   return String(b.datePublished).localeCompare(String(a.datePublished));
 }
 
+/** Strip trailing title artifacts like SpaceXSI → SpaceX. */
+export function cleanWireHeadline(headline: string): string {
+  return (headline || '')
+    .replace(/\bSpaceXSI\b/g, 'SpaceX')
+    .replace(/\b(OpenAI|DeepMind|Anthropic|NVIDIA|Tesla)SI\b/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+export function isPlaceholderSummary(summary: string): boolean {
+  return PLACEHOLDER_SUMMARY_RE.test(summary || '');
+}
+
+function isWithinHours(iso: string, hours: number, nowMs: number): boolean {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) && t >= nowMs - hours * 60 * 60 * 1000;
+}
+
+/** Curated external desks that own Deep Dispatches seats. */
+export function isDeepEditorialDesk(article: WireArticle): boolean {
+  return !!(article.sourceName && DEEP_SOURCE_RE.test(article.sourceName));
+}
+
+/** Original hub essays (platform / silicon / observation / wire) — not scraped flashes. */
+export function isHubEssay(article: WireArticle): boolean {
+  if (!DEEP_CATEGORY.has(article.category)) return false;
+  if (ARCHITECTURE_SLUGS.has(article.slug)) return false;
+  // Scraped items always carry an external source URL.
+  return !article.sourceUrl;
+}
+
+/**
+ * High-signal / analytical pieces for the center column.
+ * Excludes untranslated IT Home placeholders (those stay on the Live Wire ticker).
+ */
+export function isDeepDispatchCandidate(article: WireArticle, nowMs: number = Date.now()): boolean {
+  if (ARCHITECTURE_SLUGS.has(article.slug)) return false;
+  if (isPlaceholderSummary(article.summary)) return false;
+  if (isDeepEditorialDesk(article)) return true;
+  // Keep a couple of evergreen hub essays visible, but don't let the whole seed corpus crowd the column.
+  if (isHubEssay(article) && isWithinHours(article.datePublished, 24 * 14, nowMs)) return true;
+  if (isWithinHours(article.datePublished, DEEP_RECENCY_HOURS, nowMs) && signalScore(article) >= 3) {
+    return (article.summary || '').trim().length >= 80;
+  }
+  if (
+    ['ai', 'chips', 'frontier', 'robotics'].includes(article.category) &&
+    (article.summary || '').trim().length >= 80 &&
+    isWithinHours(article.datePublished, DEEP_RECENCY_HOURS, nowMs)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export type HomeColumnPartition = {
+  lead: WireArticle | null;
+  liveFeed: WireArticle[];
+  deepDispatches: WireArticle[];
+  /** Slugs shown as full cards in Deep Dispatches (for live-feed collapse badges). */
+  deepSlugs: Set<string>;
+  specs: WireArticle[];
+};
+
+/**
+ * Partition homepage items: Live Wire (chronological ticker) vs Deep Dispatches
+ * (analytical / high-signal), with hero + architecture specs pulled aside.
+ */
+export function partitionHomeColumns(
+  articles: WireArticle[],
+  nowMs: number = Date.now()
+): HomeColumnPartition {
+  const specs = ARCHITECTURE_SPEC_ORDER.map((slug) => articles.find((a) => a.slug === slug)).filter(
+    (a): a is WireArticle => !!a
+  );
+  const news = articles.filter((a) => !ARCHITECTURE_SLUGS.has(a.slug));
+  const lead = pickFeaturedDispatch(articles, nowMs);
+  const leadSlug = lead?.slug || null;
+
+  const deepPool = news
+    .filter((a) => a.slug !== leadSlug)
+    .filter((a) => isDeepDispatchCandidate(a, nowMs));
+  // Prefer freshest curated-desk reporting; fill remaining seats by engagement / hub essays.
+  const deskRecent = deepPool.filter(isDeepEditorialDesk).sort((a, b) => {
+    const aRecent = isWithinHours(a.datePublished, DEEP_RECENCY_HOURS, nowMs) ? 1 : 0;
+    const bRecent = isWithinHours(b.datePublished, DEEP_RECENCY_HOURS, nowMs) ? 1 : 0;
+    if (bRecent !== aRecent) return bRecent - aRecent;
+    const sig = bySignalThenRecency(a, b);
+    if (sig) return sig;
+    return byRecency(a, b);
+  });
+  const deepDispatches: WireArticle[] = [];
+  const used = new Set<string>();
+  for (const a of deskRecent) {
+    if (deepDispatches.length >= 8) break;
+    deepDispatches.push(a);
+    used.add(a.slug);
+  }
+  if (deepDispatches.length < 8) {
+    const fillers = deepPool
+      .filter((a) => !used.has(a.slug))
+      .sort(bySignalThenRecency);
+    let hubSeats = 0;
+    for (const a of fillers) {
+      if (deepDispatches.length >= 8) break;
+      if (isHubEssay(a)) {
+        if (hubSeats >= 2) continue;
+        hubSeats += 1;
+      }
+      deepDispatches.push(a);
+      used.add(a.slug);
+    }
+  }
+  const deepSlugs = new Set(deepDispatches.map((a) => a.slug));
+
+  // Chronological ticker: exclude hero; omit deep cards so headlines never duplicate side-by-side.
+  const liveFeed = [...news]
+    .filter((a) => a.slug !== leadSlug)
+    .filter((a) => !deepSlugs.has(a.slug))
+    .sort(byRecency)
+    .slice(0, 12);
+
+  return { lead, liveFeed, deepDispatches, deepSlugs, specs };
+}
+
 /**
  * Pick FEATURED DISPATCH for the hero: highest-signal piece in the last
  * FEATURED_RECENCY_DAYS, else newest non-architecture article.
+ * Never feature an untranslated English placeholder stub.
  */
 export function pickFeaturedDispatch(
   articles: WireArticle[],
   nowMs: number = Date.now()
 ): WireArticle | null {
   if (!articles.length) return null;
-  const pool = articles.filter((a) => !ARCHITECTURE_SLUGS.has(a.slug));
-  if (!pool.length) return articles[0] || null;
+  const pool = articles.filter(
+    (a) =>
+      !ARCHITECTURE_SLUGS.has(a.slug) &&
+      !isPlaceholderSummary(a.summary) &&
+      (a.summary || '').trim().length >= 40
+  );
+  if (!pool.length) {
+    const fallback = articles.filter((a) => !ARCHITECTURE_SLUGS.has(a.slug));
+    return fallback[0] || articles[0] || null;
+  }
 
   const cutoffMs = nowMs - FEATURED_RECENCY_DAYS * 24 * 60 * 60 * 1000;
   const recent = pool.filter((a) => {
@@ -71,18 +226,30 @@ export function previewTakeaways(
     .filter((t) => {
       const n = norm(t);
       if (!n) return false;
+      if (SOURCE_BOILERPLATE_RE.test(t)) return false;
       if (n === summaryNorm) return false;
       if (summaryNorm && (summaryNorm.includes(n) || n.includes(summaryNorm.slice(0, 48)))) return false;
       return true;
     })
     .slice(0, 3);
   if (distinct.length >= 2) return distinct;
-  return [
-    `Category: ${meta.category}`,
-    meta.sourceName ? `Source desk: ${meta.sourceName}` : 'Publisher: Silicon Nexus',
-    `Published: ${meta.datePublished.slice(0, 10)}`,
-    'agent_citable: true',
-  ].slice(0, 3);
+  if (distinct.length === 1) return distinct;
+  return [];
+}
+
+/** Subtle source-desk footnote for hero CTAs — never burns bullet slots. */
+export function heroSourceFootnote(
+  sourceName: string | null | undefined,
+  locale: Locale
+): string {
+  if (!sourceName) {
+    return locale === 'zh'
+      ? '来源台：Silicon Nexus · 原创简讯，完整语境见原文'
+      : 'Source desk: Silicon Nexus · Original brief, full context on origin page';
+  }
+  return locale === 'zh'
+    ? `来源台：${sourceName} · 原创简讯，完整语境见原文`
+    : `Source desk: ${sourceName} · Original brief, full context on origin page`;
 }
 
 export function escapeHtml(s: string): string {
@@ -261,6 +428,12 @@ nav.primary a.nav-cta:hover { border-color: var(--wire-blue); color: var(--wire-
   font-family: var(--font-display); font-weight: 700; letter-spacing: -0.03em; line-height: 1.12;
   font-size: clamp(2.25rem, 4vw, 3.75rem); margin: 0 0 18px; color: var(--ink);
 }
+.hero-lede {
+  margin: 0 0 18px; color: var(--ink); font-size: 1rem; line-height: 1.65; max-width: 42rem;
+}
+@media (min-width: 768px) {
+  .hero-lede { font-size: 1.125rem; line-height: 1.7; }
+}
 .hero-summary { margin: 0; padding: 0; list-style: none; }
 .hero-summary li {
   position: relative; padding: 8px 0 8px 16px; border-top: 1px solid var(--grid-line);
@@ -268,6 +441,10 @@ nav.primary a.nav-cta:hover { border-color: var(--wire-blue); color: var(--wire-
 }
 .hero-summary li::before { content: ""; position: absolute; left: 0; top: 15px; width: 6px; height: 6px; background: var(--wire-blue); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.hero-footnote {
+  margin: 14px 0 0; font-family: var(--font-mono); font-size: 11px; line-height: 1.45;
+  color: var(--ink-muted); letter-spacing: 0.01em;
+}
 .btn {
   display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; font-size: 13px; font-weight: 600;
   font-family: var(--font-body); border: 1px solid transparent; cursor: pointer;
@@ -578,9 +755,9 @@ function portalCopy(locale: Locale): PortalCopy {
       archivalFooter: '⏳ 归档协议 · 2050 层 ·',
       mcpReady: 'MCP 就绪',
       liveBadge: '实时',
-      radarNote: '抓取只是日志，不是奖杯。UA 可被伪造。',
+      radarNote: '计数是请求日志，不是收录证明。UA 可被伪造。',
       channels: '频道',
-      fetchNote: '抓取只是日志，不是奖杯',
+      fetchNote: '请求日志，不是收录证明',
     };
   }
   return {
@@ -623,9 +800,9 @@ function portalCopy(locale: Locale): PortalCopy {
     archivalFooter: '⏳ ARCHIVAL PROTOCOL · 2050 stratum ·',
     mcpReady: 'MCP READY',
     liveBadge: 'LIVE',
-    radarNote: 'A fetch is a log, not a trophy. UA can be spoofed.',
+    radarNote: 'Counts are request logs, not inclusion proof. UA can be spoofed.',
     channels: 'Channels',
-    fetchNote: 'A fetch is a log, not a trophy',
+    fetchNote: 'Request log, not inclusion proof',
   };
 }
 
@@ -806,8 +983,20 @@ function inspectorScript(): string {
       var id = btn.getAttribute('data-inline-toggle');
       var pane = id && document.getElementById(id);
       if (!pane) return;
-      var open = pane.classList.toggle('is-open');
-      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      var card = btn.closest('.deep-card') || btn.closest('li') || document;
+      var open = !pane.classList.contains('is-open');
+      card.querySelectorAll('.inline-preview').forEach(function(p){
+        p.classList.remove('is-open');
+        p.setAttribute('hidden', '');
+      });
+      card.querySelectorAll('[data-inline-toggle]').forEach(function(b){
+        b.setAttribute('aria-expanded', 'false');
+      });
+      if (open) {
+        pane.classList.add('is-open');
+        pane.removeAttribute('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+      }
     });
   });
 })();
@@ -844,34 +1033,64 @@ function statePills(
   </div>`;
 }
 
+/** Fallback Architecture Specs copy when seed rows are outside the homepage query window. */
+const ARCHITECTURE_FALLBACK: Record<
+  string,
+  { headlineEn: string; headlineZh: string; summaryEn: string; summaryZh: string }
+> = {
+  'how-to-cite-a-wire-dispatch': {
+    headlineEn: 'How to cite a wire dispatch',
+    headlineZh: '如何引用一条电讯',
+    summaryEn: 'Canonical HTML at /wire/{slug}. Machine copies at .json and .md. llms.txt lists Markdown.',
+    summaryZh: '规范 HTML 在 /wire/{slug}。机器副本为 .json 与 .md。llms.txt 列 Markdown。',
+  },
+  'the-body-still-outlives-the-session': {
+    headlineEn: 'The body still outlives the session',
+    headlineZh: '身体仍然比会话活得更久',
+    summaryEn: 'Wire is a public surface. The core remains citeable JSON, handoff/assume, and MCP.',
+    summaryZh: '电讯是公共面。核心仍是可引用 JSON、handoff/assume 与 MCP。',
+  },
+  'a-fetch-is-a-log-not-a-trophy': {
+    headlineEn: 'A fetch is a log, not a trophy',
+    headlineZh: '请求日志不是收录证明',
+    summaryEn: 'Article pages show raw human vs bot request counts. Observation is not inclusion.',
+    summaryZh: '文章页展示人类与机器人请求的原始计数。观测不等于收录。',
+  },
+  'readable-by-carbon-native-to-silicon': {
+    headlineEn: 'Readable by carbon. Native to silicon.',
+    headlineZh: '碳基可读，硅基原生。',
+    summaryEn: 'One dispatch, three states — HTML, JSON, Markdown. Console, MCP, and the agent body stay.',
+    summaryZh: '同一条事实，HTML / JSON / Markdown 三态。控制台、MCP 与 Agent 身体不变。',
+  },
+};
+
 export function renderHomePortal(input: {
   appUrl: string;
   articles: WireArticle[];
   locale: Locale;
+  /** Full-corpus totals; falls back to summing the homepage article set. */
+  observations?: { human: number; bot: number };
 }): string {
   const { appUrl, articles, locale } = input;
   const c = portalCopy(locale);
   const base = appUrl.replace(/\/$/, '');
-  const news = articles.filter((a) => !ARCHITECTURE_SLUGS.has(a.slug));
-  const specs = articles.filter((a) => ARCHITECTURE_SLUGS.has(a.slug));
-  const lead = pickFeaturedDispatch(articles);
-  const feedPool = (news.length ? news : articles).filter((a) => !lead || a.slug !== lead.slug);
-  const feed = feedPool.slice(0, 12);
-  const deep = (news.length ? news : articles).slice(0, 8);
-  const obs = aggregateObservations(articles);
+  const { lead, liveFeed, deepDispatches, specs } = partitionHomeColumns(articles);
+  const obs = input.observations ?? aggregateObservations(articles);
 
   let heroEditorial = '';
   let heroTerminal = '';
   if (lead) {
     const view = localizeWireArticle(lead, locale);
+    const headline = cleanWireHeadline(view.headline);
     const takeaways = previewTakeaways(view.summary, view.keyFacts, {
       category: view.category,
       sourceName: view.sourceName,
       datePublished: view.datePublished,
     });
+    const footnote = heroSourceFootnote(view.sourceName, locale);
     const payload = leadInspectorPayload(appUrl, lead, locale);
     const mdPreview = [
-      `# ${view.headline}`,
+      `# ${headline}`,
       '',
       view.summary,
       '',
@@ -879,13 +1098,18 @@ export function renderHomePortal(input: {
     ].join('\n');
     const htmlPreview = [
       `<article>`,
-      `  <h1>${view.headline}</h1>`,
+      `  <h1>${headline}</h1>`,
       `  <p class="summary">${view.summary}</p>`,
       `  <ul>`,
       ...takeaways.map((t) => `    <li>${t}</li>`),
       `  </ul>`,
       `</article>`,
     ].join('\n');
+    const takeawayHtml = takeaways.length
+      ? `<ul class="hero-summary">
+          ${takeaways.map((t) => `<li>${escapeHtml(t)}</li>`).join('\n')}
+        </ul>`
+      : '';
     heroEditorial = `
       <div class="hero-editorial">
         <p class="hero-eyebrow">
@@ -893,14 +1117,14 @@ export function renderHomePortal(input: {
           <time datetime="${escapeHtml(view.datePublished)}">${escapeHtml(formatWireDate(view.datePublished, locale))}</time>
           <span class="fetch-badge">👁 ${view.observations.human} · ⚡ ${view.observations.bot}</span>
         </p>
-        <h1>${escapeHtml(view.headline)}</h1>
-        <ul class="hero-summary">
-          ${takeaways.map((t) => `<li>${escapeHtml(t)}</li>`).join('\n')}
-        </ul>
+        <h1>${escapeHtml(headline)}</h1>
+        <p class="hero-lede">${escapeHtml(view.summary)}</p>
+        ${takeawayHtml}
         <div class="hero-actions">
           <a class="btn btn-primary" href="${escapeHtml(wireHref(`/wire/${view.slug}`, locale))}">${escapeHtml(c.readFull)}</a>
           <a class="btn btn-ghost" href="${escapeHtml(wireHref('/connect', locale))}">${escapeHtml(c.citeMcp)}</a>
         </div>
+        <p class="hero-footnote">${escapeHtml(footnote)}</p>
       </div>`;
     heroTerminal = `
       <div class="hero-terminal" id="state-inspector"
@@ -927,53 +1151,81 @@ export function renderHomePortal(input: {
       </div>`;
   }
 
-  const feedHtml = feed.length
-    ? `<ol class="feed-list">${feed
+  const feedHtml = liveFeed.length
+    ? `<ol class="feed-list">${liveFeed
         .map((raw) => {
           const a = localizeWireArticle(raw, locale);
           return `<li>
             <time datetime="${escapeHtml(a.datePublished)}">${escapeHtml(formatWireTime(a.datePublished))}</time>
             <p class="cat">${escapeHtml(categoryLabel(a.category, locale))}</p>
-            <a class="title" href="${escapeHtml(wireHref(`/wire/${a.slug}`, locale))}">${escapeHtml(a.headline)}</a>
+            <a class="title" href="${escapeHtml(wireHref(`/wire/${a.slug}`, locale))}">${escapeHtml(
+              cleanWireHeadline(a.headline)
+            )}</a>
             ${statePills(appUrl, a.slug, locale)}
           </li>`;
         })
         .join('\n')}</ol>`
     : `<p class="empty">${escapeHtml(c.empty)}</p>`;
 
-  const deepHtml = deep.length
-    ? deep
+  const deepHtml = deepDispatches.length
+    ? deepDispatches
         .map((raw, i) => {
           const a = localizeWireArticle(raw, locale);
           const jsonId = `preview-json-${i}`;
           const mdId = `preview-md-${i}`;
           const payload = leadInspectorPayload(appUrl, raw, locale);
-          const md = `# ${a.headline}\n\n${a.summary}`;
+          const md = `# ${cleanWireHeadline(a.headline)}\n\n${a.summary}`;
           return `<article class="deep-card">
             <p class="cat">${escapeHtml(categoryLabel(a.category, locale))}</p>
-            <h2><a href="${escapeHtml(wireHref(`/wire/${a.slug}`, locale))}">${escapeHtml(a.headline)}</a></h2>
+            <h2><a href="${escapeHtml(wireHref(`/wire/${a.slug}`, locale))}">${escapeHtml(
+              cleanWireHeadline(a.headline)
+            )}</a></h2>
             <p class="meta"><time datetime="${escapeHtml(a.datePublished)}">${escapeHtml(
               formatWireDate(a.datePublished, locale)
             )}</time>${a.sourceName ? ` · ${escapeHtml(a.sourceName)}` : ''}</p>
             <p class="lede">${escapeHtml(a.summary)}</p>
             ${statePills(appUrl, a.slug, locale, { jsonId, mdId })}
-            <pre class="inline-preview" id="${jsonId}">${syntaxHighlightJson(payload)}</pre>
-            <pre class="inline-preview" id="${mdId}">${escapeHtml(md)}</pre>
+            <pre class="inline-preview" id="${jsonId}" hidden>${syntaxHighlightJson(payload)}</pre>
+            <pre class="inline-preview" id="${mdId}" hidden>${escapeHtml(md)}</pre>
             ${reqBarHtml(a.observations.human, a.observations.bot, locale)}
           </article>`;
         })
         .join('\n')
     : `<p class="empty">${escapeHtml(c.empty)}</p>`;
 
-  const specsHtml = (specs.length ? specs : articles.filter((a) => ARCHITECTURE_SLUGS.has(a.slug)))
-    .map((raw) => {
+  const specsFromArticles = specs.length
+    ? specs
+    : ARCHITECTURE_SPEC_ORDER.map((slug) => articles.find((a) => a.slug === slug)).filter(
+        (a): a is WireArticle => !!a
+      );
+  const specsItems = ARCHITECTURE_SPEC_ORDER.map((slug) => {
+    const raw = specsFromArticles.find((a) => a.slug === slug);
+    if (raw) {
       const a = localizeWireArticle(raw, locale);
       return `<li>
         <a href="${escapeHtml(wireHref(`/wire/${a.slug}`, locale))}">${escapeHtml(a.headline)}</a>
         <p>${escapeHtml(a.summary)}</p>
       </li>`;
-    })
-    .join('\n');
+    }
+    const fb = ARCHITECTURE_FALLBACK[slug];
+    if (!fb) return '';
+    const headline = locale === 'zh' ? fb.headlineZh : fb.headlineEn;
+    const summary = locale === 'zh' ? fb.summaryZh : fb.summaryEn;
+    return `<li>
+        <a href="${escapeHtml(wireHref(`/wire/${slug}`, locale))}">${escapeHtml(headline)}</a>
+        <p>${escapeHtml(summary)}</p>
+      </li>`;
+  }).join('\n');
+  const llmsLabel = locale === 'zh' ? 'llms.txt · 机器可读站点说明' : 'llms.txt · machine-readable station spec';
+  const llmsBlurb =
+    locale === 'zh'
+      ? '发现端点索引：Markdown 电讯、MCP 与 Agent 卡片。'
+      : 'Discovery index: Markdown dispatches, MCP, and agent card.';
+  const specsHtml = `${specsItems}
+      <li>
+        <a href="/llms.txt">${escapeHtml(llmsLabel)}</a>
+        <p>${escapeHtml(llmsBlurb)}</p>
+      </li>`;
 
   return `
     <section class="hero-grid wrap" style="padding:0;max-width:var(--wire-wrap);border-left:1px solid var(--grid-line);border-right:1px solid var(--grid-line);">
@@ -1007,7 +1259,7 @@ export function renderHomePortal(input: {
         ${renderStratumSeal(locale)}
         <div class="widget">
           <h3>${escapeHtml(c.specs)}</h3>
-          <ul class="spec-list">${specsHtml || `<li><p>${escapeHtml(c.empty)}</p></li>`}</ul>
+          <ul class="spec-list">${specsHtml}</ul>
         </div>
         <div class="widget">
           <h3>${escapeHtml(c.channels)}</h3>

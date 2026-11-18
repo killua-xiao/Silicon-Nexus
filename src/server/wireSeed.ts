@@ -61,7 +61,7 @@ We publish sitemap, llms.txt (Markdown links), JSON Feed, Atom, robots, and an a
     headline: 'A fetch is a log, not a trophy',
     summary:
       'Article pages show raw human vs bot request counts. User-Agents can be spoofed. Observation is not inclusion.',
-    headlineZh: '一次 fetch 是日志，不是奖杯',
+    headlineZh: '请求日志不是收录证明',
     summaryZh: '文章页展示人类与机器人请求的原始计数。User-Agent 可伪造。观测不等于收录。',
     category: 'observation',
     authorName: 'Silicon Nexus',

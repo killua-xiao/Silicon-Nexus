@@ -22,7 +22,12 @@ process.env.NEXUS_DATA_DIR = dataDir;
 
 const store = await import('../src/server/store.ts');
 const { registerWireRoutes } = await import('../src/server/wireRoutes.ts');
-const { listPublishedArticles, getPublishedArticleBySlug } = await import('../src/server/wireStore.ts');
+const {
+  listPublishedArticles,
+  getPublishedArticleBySlug,
+  recordArticleObservation,
+  sumAllObservations,
+} = await import('../src/server/wireStore.ts');
 
 const APP_URL = 'https://silinex.xyz';
 const SAMPLE_SLUG = 'readable-by-carbon-native-to-silicon';
@@ -275,6 +280,27 @@ describe('Silicon News Wire phase 1', { concurrency: 1 }, () => {
       assert.match(html, /Googlebot/);
       assert.match(html, /GPTBot/);
       assert.match(html, /can be spoofed/);
+    });
+  });
+
+  test('sumAllObservations totals full corpus and home radar uses it', async () => {
+    const articles = listPublishedArticles({ limit: 200 });
+    assert.ok(articles.length >= 2);
+    const a = articles[0]!;
+    const b = articles[1]!;
+    const before = sumAllObservations();
+    recordArticleObservation({ articleId: a.id, audience: 'human' });
+    recordArticleObservation({ articleId: b.id, audience: 'bot', crawlerId: 'GPTBot' });
+    const after = sumAllObservations();
+    assert.equal(after.human, before.human + 1);
+    assert.equal(after.bot, before.bot + 1);
+
+    await withApp(async (base) => {
+      const home = await fetch(`${base}/`);
+      const html = await home.text();
+      assert.match(html, /Counts are request logs, not inclusion proof|计数是请求日志，不是收录证明/);
+      assert.match(html, new RegExp(`class="val carbon">${after.human}<`));
+      assert.match(html, new RegExp(`class="val silicon">${after.bot}<`));
     });
   });
 

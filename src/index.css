@@ -218,7 +218,12 @@ h2 {
   outline: none;
 }
 
-/* Console stays on dark foundry surface */
+/*
+ * Console stays on dark foundry surface.
+ * Remap shared carbon/wire tokens so .nx-card / .nx-btn / .nx-input
+ * (used by both public SPA and console) don't paint white cards with
+ * near-white foundry text.
+ */
 .console-app {
   --bg: #0d0e12;
   --bg-elevated: #14161d;
@@ -227,15 +232,54 @@ h2 {
   --text: #f1f1f5;
   --muted: #8a8f9d;
   --text-muted: var(--muted);
-  --accent: #c9a265;
-  --accent-bright: #d4af37;
-  --accent-hover: #d4af37;
-  --accent-dim: #8a7349;
-  --on-accent: #1a160f;
+  --accent: #0052ff;
+  --accent-bright: #2f6bff;
+  --accent-hover: #2f6bff;
+  --accent-dim: #0039b3;
+  --on-accent: #ffffff;
+  --carbon-paper: #0d0e12;
+  --carbon-card: #14161d;
+  --grid-line: rgba(241, 241, 245, 0.1);
+  --ink: #f1f1f5;
+  --ink-muted: #8a8f9d;
+  --wire-blue: #0052ff;
   background: #0d0e12;
   color: #f1f1f5;
 }
-.console-app .site-header {
+.console-app .nx-card,
+.console-app .nx-panel {
+  background: var(--bg-elevated);
+  border-color: var(--border);
+  color: var(--text);
+}
+.console-app .nx-card-hover:hover {
+  border-color: color-mix(in srgb, var(--wire-blue) 40%, var(--border));
+  background: color-mix(in srgb, var(--wire-blue) 8%, var(--bg-elevated));
+}
+.console-app .nx-btn-ghost {
+  border-color: var(--border);
+  color: var(--text);
+  background: transparent;
+}
+.console-app .nx-btn-ghost:hover {
+  border-color: var(--wire-blue);
+  color: var(--wire-blue);
+}
+.console-app .nx-input {
+  background: #0d0e12;
+  border-color: rgba(241, 241, 245, 0.12);
+  color: #f1f1f5;
+}
+.console-app .nx-input:focus {
+  border-color: color-mix(in srgb, var(--wire-blue) 55%, transparent);
+}
+.console-app .nx-chip {
+  border-color: color-mix(in srgb, var(--wire-blue) 40%, transparent);
+  background: color-mix(in srgb, var(--wire-blue) 12%, transparent);
+  color: #7aa2ff;
+}
+.console-app .site-header,
+.console-app .console-site-header {
   background: #0d0e12;
   border-bottom-color: rgba(241, 241, 245, 0.1);
   backdrop-filter: none;
@@ -246,9 +290,10 @@ h2 {
 .console-app .brand:hover {
   color: #f1f1f5;
 }
-.console-app .brand .badge {
-  color: #c9a265;
-  border-color: rgba(201, 162, 101, 0.35);
+.console-app .brand .badge,
+.console-app .brand span.badge {
+  color: #7aa2ff;
+  border-color: color-mix(in srgb, var(--wire-blue) 40%, transparent);
 }
 .console-app nav.primary a,
 .console-app nav.primary button {
@@ -257,12 +302,16 @@ h2 {
 .console-app nav.primary a:hover,
 .console-app nav.primary a[aria-current="page"],
 .console-app nav.primary button:hover {
-  color: #c9a265;
-  background: rgba(201, 162, 101, 0.08);
+  color: #7aa2ff;
+  background: color-mix(in srgb, var(--wire-blue) 10%, transparent);
 }
 .console-app nav.primary a.nav-cta {
   border-color: rgba(241, 241, 245, 0.12);
   color: #f1f1f5;
+}
+.console-app nav.primary a.nav-cta:hover {
+  border-color: var(--wire-blue);
+  color: #7aa2ff;
 }
 .console-app .site-footer {
   background: #0d0e12;
@@ -270,7 +319,10 @@ h2 {
   color: #8a8f9d;
 }
 .console-app .site-footer a {
-  color: #c9a265;
+  color: #7aa2ff;
+}
+.console-app .site-footer a:hover {
+  color: #a8c0ff;
 }
 
 .wire-public-main h1 {

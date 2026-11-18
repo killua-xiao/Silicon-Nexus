@@ -50,7 +50,8 @@ module.exports = {
       env: {
         NODE_ENV: "production",
         APP_URL: "https://silinex.xyz",
-        WIRE_INGEST_LIMIT: "4",
+        // Keep modest: free MyMemory fallback is quota-sensitive on this host.
+        WIRE_INGEST_LIMIT: "1",
       },
       error_file: "./logs/wire-ingest-err.log",
       out_file: "./logs/wire-ingest-out.log",

@@ -177,6 +177,31 @@ function loadObservations(db: Database.Database, articleId: string): WireObserva
   return { human, bot, crawlers, lastSeenAt, note: WIRE_OBSERVATION_NOTE };
 }
 
+/** Full-corpus human/bot hit totals — single GROUP BY, no article hydration. */
+export function sumAllObservations(): { human: number; bot: number } {
+  let db: Database.Database;
+  try {
+    db = getDb();
+  } catch {
+    return { human: 0, bot: 0 };
+  }
+  const rows = db
+    .prepare(
+      `SELECT audience, COALESCE(SUM(hits), 0) AS hits
+       FROM article_observations
+       GROUP BY audience`
+    )
+    .all() as Array<{ audience: string; hits: number }>;
+  let human = 0;
+  let bot = 0;
+  for (const row of rows) {
+    const hits = Number(row.hits) || 0;
+    if (row.audience === 'human') human = hits;
+    else if (row.audience === 'bot') bot = hits;
+  }
+  return { human, bot };
+}
+
 function getPublisherById(db: Database.Database, id: string): WirePublisher | null {
   const row = db.prepare(`SELECT * FROM publishers WHERE id = ?`).get(id) as PublisherRow | undefined;
   return row ? mapPublisher(row) : null;
@@ -430,6 +455,17 @@ function insertArticleIfMissing(db: Database.Database, publisherId: string, inpu
   ).run(...articleValues(publisherId, input, id, now));
 }
 
+/** True when Chinese fields are the temporary "channel busy" stub, not a real brief. */
+export function isBusyZhTranslationStub(bodyMdZh: string | null | undefined): boolean {
+  return /翻译通道暂繁忙/.test(bodyMdZh || '');
+}
+
+function hasUsableZhBody(bodyMdZh: string | null | undefined): boolean {
+  const text = (bodyMdZh || '').trim();
+  if (!text || isBusyZhTranslationStub(text)) return false;
+  return /[\u4e00-\u9fff]/.test(text);
+}
+
 /** Insert or refresh an ingested wire digest by external_id / slug. */
 export function upsertWireArticle(input: WireArticleInput): { ok: true; id: string; created: boolean } {
   const db = getDb();
@@ -438,16 +474,47 @@ export function upsertWireArticle(input: WireArticleInput): { ok: true; id: stri
 
   const byExternal =
     input.externalId
-      ? (db.prepare(`SELECT id, slug FROM articles WHERE external_id = ?`).get(input.externalId) as
-          | { id: string; slug: string }
+      ? (db
+          .prepare(
+            `SELECT id, slug, headline_zh, summary_zh, body_md_zh, key_facts_zh_json FROM articles WHERE external_id = ?`
+          )
+          .get(input.externalId) as
+          | {
+              id: string;
+              slug: string;
+              headline_zh: string;
+              summary_zh: string;
+              body_md_zh: string;
+              key_facts_zh_json: string;
+            }
           | undefined)
       : undefined;
-  const bySlug = db.prepare(`SELECT id FROM articles WHERE slug = ?`).get(input.slug) as
-    | { id: string }
+  const bySlug = db
+    .prepare(
+      `SELECT id, headline_zh, summary_zh, body_md_zh, key_facts_zh_json FROM articles WHERE slug = ?`
+    )
+    .get(input.slug) as
+    | {
+        id: string;
+        headline_zh: string;
+        summary_zh: string;
+        body_md_zh: string;
+        key_facts_zh_json: string;
+      }
     | undefined;
   const existing = byExternal || bySlug;
 
   if (existing) {
+    // Never clobber a real Chinese brief with a transient busy stub (MyMemory 429 / Gemini down).
+    const preserveZh =
+      isBusyZhTranslationStub(input.bodyMdZh) && hasUsableZhBody(existing.body_md_zh);
+    const headlineZh = preserveZh ? existing.headline_zh : input.headlineZh || '';
+    const summaryZh = preserveZh ? existing.summary_zh : input.summaryZh || '';
+    const bodyMdZh = preserveZh ? existing.body_md_zh : input.bodyMdZh || '';
+    const keyFactsZhJson = preserveZh
+      ? existing.key_facts_zh_json || '[]'
+      : JSON.stringify(input.keyFactsZh || []);
+
     db.prepare(
       `UPDATE articles SET
          headline = ?, summary = ?, body_md = ?, key_facts_json = ?,
@@ -461,10 +528,10 @@ export function upsertWireArticle(input: WireArticleInput): { ok: true; id: stri
       input.summary,
       input.bodyMd,
       JSON.stringify(input.keyFacts),
-      input.headlineZh || '',
-      input.summaryZh || '',
-      input.bodyMdZh || '',
-      JSON.stringify(input.keyFactsZh || []),
+      headlineZh,
+      summaryZh,
+      bodyMdZh,
+      keyFactsZhJson,
       input.category,
       input.authorName,
       input.authorType || 'Organization',

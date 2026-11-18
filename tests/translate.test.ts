@@ -1,15 +1,23 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
 import {
+  deepseekApiBase,
+  deepseekApiKey,
+  deepseekTranslateModel,
   geminiApiBase,
   geminiApiKey,
   geminiGatewayToken,
   geminiTranslateModel,
+  resetTranslationRuntimeState,
+  translateLines,
   translateText,
   translationChannelReady,
 } from '../src/server/translate.ts';
 
 const ENV_KEYS = [
+  'DEEPSEEK_API_KEY',
+  'DEEPSEEK_API_BASE',
+  'DEEPSEEK_TRANSLATE_MODEL',
   'GEMINI_API_KEY',
   'GOOGLE_GENERATIVE_AI_API_KEY',
   'GEMINI_TRANSLATE_MODEL',
@@ -19,6 +27,10 @@ const ENV_KEYS = [
   'NEXUS_TRANSLATE_MODEL',
   'OPENAI_API_KEY',
   'NEXUS_TRANSLATE_URL',
+  'NEXUS_TRANSLATE_GOOGLE',
+  'NEXUS_TRANSLATE_EMAIL',
+  'NEXUS_TRANSLATE_BING',
+  'SMTP_FROM',
 ] as const;
 
 function snapshotEnv(): Record<string, string | undefined> {
@@ -34,7 +46,10 @@ function restoreEnv(snap: Record<string, string | undefined>): void {
 
 describe('Gemini translation provider', { concurrency: 1 }, () => {
   const snap = snapshotEnv();
-  afterEach(() => restoreEnv(snap));
+  afterEach(() => {
+    restoreEnv(snap);
+    resetTranslationRuntimeState();
+  });
 
   test('reads GEMINI_API_KEY then GOOGLE_GENERATIVE_AI_API_KEY', () => {
     delete process.env.GEMINI_API_KEY;
@@ -79,25 +94,179 @@ describe('Gemini translation provider', { concurrency: 1 }, () => {
     assert.equal(geminiGatewayToken(), 'primary-gateway-placeholder');
   });
 
-  test('translationChannelReady treats a Gemini key as a ready channel', async () => {
+  test('reads DEEPSEEK_API_KEY and defaults model/base', () => {
+    delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.DEEPSEEK_API_BASE;
+    delete process.env.DEEPSEEK_TRANSLATE_MODEL;
+    delete process.env.NEXUS_TRANSLATE_MODEL;
+    assert.equal(deepseekApiKey(), '');
+    assert.equal(deepseekApiBase(), 'https://api.deepseek.com');
+    assert.equal(deepseekTranslateModel(), 'deepseek-chat');
+    process.env.DEEPSEEK_API_KEY = '  ds-placeholder  ';
+    process.env.DEEPSEEK_API_BASE = 'https://api.deepseek.com/v1/';
+    process.env.NEXUS_TRANSLATE_MODEL = 'gpt-4o-mini';
+    assert.equal(deepseekApiKey(), 'ds-placeholder');
+    assert.equal(deepseekApiBase(), 'https://api.deepseek.com');
+    assert.equal(deepseekTranslateModel(), 'deepseek-chat');
+    process.env.DEEPSEEK_TRANSLATE_MODEL = 'deepseek-chat';
+    assert.equal(deepseekTranslateModel(), 'deepseek-chat');
+  });
+
+  test('translationChannelReady probes providers instead of trusting a Gemini key', async () => {
+    delete process.env.DEEPSEEK_API_KEY;
     delete process.env.OPENAI_API_KEY;
     delete process.env.NEXUS_TRANSLATE_URL;
+    process.env.NEXUS_TRANSLATE_BING = '0';
     process.env.GEMINI_API_KEY = 'test-placeholder-not-a-secret';
+    delete process.env.GEMINI_API_BASE;
     const origFetch = globalThis.fetch;
-    let fetchCalls = 0;
-    globalThis.fetch = (async () => {
-      fetchCalls += 1;
-      throw new Error('network should not be required when a Gemini key is set');
+    const urls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return new Response('forbidden', { status: 403 });
+      }
+      if (url.includes('mymemory.translated.net')) {
+        return new Response(
+          JSON.stringify({
+            responseStatus: 200,
+            responseData: { translatedText: '硅基新闻电讯发布了一则简短的科技简报。' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('no', { status: 500 });
     }) as typeof fetch;
     try {
       assert.equal(await translationChannelReady(), true);
-      assert.equal(fetchCalls, 0);
+      assert.ok(urls.some((u) => u.includes('generativelanguage.googleapis.com')));
+      assert.ok(urls.some((u) => u.includes('mymemory.translated.net')));
     } finally {
       globalThis.fetch = origFetch;
     }
   });
 
-  test('translateText posts to Gemini generateContent first', async () => {
+  test('translationChannelReady is false when Gemini 403s and free fallbacks also fail', async () => {
+    delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.NEXUS_TRANSLATE_URL;
+    delete process.env.NEXUS_TRANSLATE_GOOGLE;
+    process.env.NEXUS_TRANSLATE_BING = '0';
+    process.env.GEMINI_API_KEY = 'test-placeholder-not-a-secret';
+    delete process.env.GEMINI_API_BASE;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('generativelanguage.googleapis.com')) {
+        return new Response('forbidden', { status: 403 });
+      }
+      return new Response('no', { status: 500 });
+    }) as typeof fetch;
+    try {
+      assert.equal(await translationChannelReady(), false);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  test('translateText posts to DeepSeek chat completions first', async () => {
+    process.env.DEEPSEEK_API_KEY = 'ds-test-placeholder-not-a-secret';
+    delete process.env.DEEPSEEK_API_BASE;
+    delete process.env.DEEPSEEK_TRANSLATE_MODEL;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.NEXUS_TRANSLATE_URL;
+    process.env.NEXUS_TRANSLATE_BING = '0';
+    const origFetch = globalThis.fetch;
+    const calls: Array<{ url: string; body: unknown; headers: HeadersInit | undefined }> = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null, headers: init?.headers });
+      if (url.includes('api.deepseek.com') && url.includes('/chat/completions')) {
+        return new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '硅基新闻电讯发布了一则简短的科技简报。' } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('unexpected provider', { status: 500 });
+    }) as typeof fetch;
+    try {
+      const out = await translateText(
+        'Silicon News Wire published a unique DeepSeek probe brief.',
+        'en',
+        'zh'
+      );
+      assert.match(out, /硅基新闻电讯/);
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].url, 'https://api.deepseek.com/v1/chat/completions');
+      const body = calls[0].body as {
+        model: string;
+        messages: Array<{ role: string; content: string }>;
+      };
+      assert.equal(body.model, 'deepseek-chat');
+      assert.match(body.messages[0].content, /Simplified Chinese/);
+      assert.match(body.messages[0].content, /proper nouns/);
+      const headers = calls[0].headers as Record<string, string>;
+      assert.equal(headers.Authorization, 'Bearer ds-test-placeholder-not-a-secret');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  test('translateLines batches into one DeepSeek call', async () => {
+    process.env.DEEPSEEK_API_KEY = 'ds-test-placeholder-not-a-secret';
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.NEXUS_TRANSLATE_URL;
+    process.env.NEXUS_TRANSLATE_BING = '0';
+    const origFetch = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('api.deepseek.com')) {
+        calls += 1;
+        // First call is translationChannelReady probe; later calls are the batch.
+        if (calls === 1) {
+          return new Response(
+            JSON.stringify({
+              choices: [{ message: { content: '硅基新闻电讯发布了一则简短的科技简报。' } }],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: '第一段中文译文。\n\n§§§NEXUS§§§\n\n第二段中文译文。',
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response('no', { status: 500 });
+    }) as typeof fetch;
+    try {
+      const out = await translateLines(
+        ['First English paragraph about chips.', 'Second English paragraph about agents.'],
+        'en',
+        'zh'
+      );
+      assert.deepEqual(out, ['第一段中文译文。', '第二段中文译文。']);
+      assert.equal(calls, 2);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  test('translateText posts to Gemini generateContent when DeepSeek is unset', async () => {
+    delete process.env.DEEPSEEK_API_KEY;
     process.env.GEMINI_API_KEY = 'test-placeholder-not-a-secret';
     delete process.env.GEMINI_API_BASE;
     delete process.env.CF_AIG_TOKEN;
@@ -146,6 +315,7 @@ describe('Gemini translation provider', { concurrency: 1 }, () => {
   });
 
   test('routes generateContent through GEMINI_API_BASE and sends cf-aig-authorization', async () => {
+    delete process.env.DEEPSEEK_API_KEY;
     process.env.GEMINI_API_KEY = 'test-placeholder-not-a-secret';
     process.env.GEMINI_API_BASE =
       'https://gateway.ai.cloudflare.com/v1/example-account/example-gateway/google-ai-studio/';
@@ -191,10 +361,13 @@ describe('Gemini translation provider', { concurrency: 1 }, () => {
   });
 
   test('falls back when Gemini generateContent fails', async () => {
+    delete process.env.DEEPSEEK_API_KEY;
     process.env.GEMINI_API_KEY = 'test-placeholder-not-a-secret';
     delete process.env.GEMINI_API_BASE;
     delete process.env.OPENAI_API_KEY;
     delete process.env.NEXUS_TRANSLATE_URL;
+    process.env.NEXUS_TRANSLATE_BING = '0';
+    process.env.NEXUS_TRANSLATE_EMAIL = 'ops@example.com';
     const origFetch = globalThis.fetch;
     const urls: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -219,7 +392,9 @@ describe('Gemini translation provider', { concurrency: 1 }, () => {
       assert.match(out, /回退译文/);
       assert.ok(urls[0]?.includes('generativelanguage.googleapis.com'));
       assert.ok(urls[0]?.includes('key=test-placeholder-not-a-secret'));
-      assert.ok(urls.some((u) => u.includes('mymemory.translated.net')));
+      const mm = urls.find((u) => u.includes('mymemory.translated.net'));
+      assert.ok(mm);
+      assert.match(mm!, /de=ops%40example\.com/);
     } finally {
       globalThis.fetch = origFetch;
     }

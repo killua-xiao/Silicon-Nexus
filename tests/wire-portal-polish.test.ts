@@ -2,9 +2,15 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { sanitizeWireSlug, latinSlugTokens } from '../src/server/wireBrief.ts';
 import { containsHan, localizeWireArticle } from '../src/server/wireLocalize.ts';
+import { classifyCategory, isConsumerGamingPromo } from '../src/server/wireIngest.ts';
 import {
+  cleanWireHeadline,
+  isDeepDispatchCandidate,
+  isPlaceholderSummary,
+  partitionHomeColumns,
   pickFeaturedDispatch,
   previewTakeaways,
+  renderHomePortal,
   FEATURED_RECENCY_DAYS,
 } from '../src/server/wirePortalUi.ts';
 import type { WireArticle } from '../src/server/wireTypes.ts';
@@ -25,7 +31,7 @@ function fakeArticle(partial: Partial<WireArticle> & Pick<WireArticle, 'slug' | 
     },
     slug: partial.slug,
     headline: partial.headline,
-    summary: partial.summary || 'English summary.',
+    summary: partial.summary || 'English summary with enough substance for featured dispatch selection.',
     bodyMd: partial.bodyMd || '## Wire brief\n\nEnglish body.',
     keyFacts: partial.keyFacts || [{ id: '1', text: 'Fact one' }],
     headlineZh: partial.headlineZh || '',
@@ -77,6 +83,179 @@ describe('wire portal polish', () => {
     });
     assert.equal(out.length, 2);
     assert.ok(!out.some((t) => t === summary));
+  });
+
+  test('preview takeaways drop source-desk boilerplate instead of inventing meta bullets', () => {
+    const summary =
+      'According to public reporting via Ars Technica, researcher finds 35,000 Grok Build apps wide open.';
+    const facts = [
+      { text: summary },
+      { text: 'Source desk: Ars Technica. This is an original brief, not a verbatim reprint.' },
+      { text: 'Full wording and context remain on the origin page.' },
+    ];
+    const out = previewTakeaways(summary, facts, {
+      category: 'ai',
+      sourceName: 'Ars Technica',
+      datePublished: '2026-11-11T00:00:00+00:00',
+    });
+    assert.equal(out.length, 0);
+    assert.ok(!out.some((t) => /Source desk:/i.test(t)));
+  });
+
+  test('cleanWireHeadline strips SpaceXSI artifact', () => {
+    assert.equal(
+      cleanWireHeadline('Grok Build leaks confidential info, some belonging to SpaceXSI'),
+      'Grok Build leaks confidential info, some belonging to SpaceX'
+    );
+  });
+
+  test('partitionHomeColumns dedupes live feed from deep and excludes placeholders from deep', () => {
+    const nowMs = Date.parse('2026-11-13T06:00:00+08:00');
+    const hero = fakeArticle({
+      slug: 'hero-piece',
+      headline: 'Hero',
+      summary: 'Hero summary with enough substance for the lead slot.',
+      category: 'ai',
+      sourceName: 'Ars Technica',
+      datePublished: '2026-11-11T05:00:00+08:00',
+      observations: { human: 20, bot: 10, crawlers: [], note: WIRE_OBSERVATION_NOTE },
+    });
+    const deepSource = fakeArticle({
+      slug: 'openai-deep',
+      headline: 'OpenAI shipping note',
+      summary: 'According to public reporting via OpenAI News, teams ship product agents in days.',
+      category: 'ai',
+      sourceName: 'OpenAI News',
+      datePublished: '2026-11-13T04:00:00+08:00',
+      observations: { human: 4, bot: 2, crawlers: [], note: WIRE_OBSERVATION_NOTE },
+    });
+    const placeholder = fakeArticle({
+      slug: 'ithome-flash',
+      headline: 'Cisco earnings flash',
+      summary:
+        'Paraphrased Silicon News Wire brief filed from IT Home. Open the Chinese edition (?lang=zh) for the full editorial rewrite.',
+      category: 'ai',
+      sourceName: 'IT Home',
+      datePublished: '2026-11-13T05:11:00+08:00',
+    });
+    const arch = fakeArticle({
+      slug: 'how-to-cite-a-wire-dispatch',
+      headline: 'How to cite a wire dispatch',
+      summary: 'Canonical HTML at /wire/{slug}.',
+      category: 'wire',
+      datePublished: '2026-10-30T12:00:00+08:00',
+    });
+    const part = partitionHomeColumns([hero, deepSource, placeholder, arch], nowMs);
+    assert.equal(part.lead?.slug, 'hero-piece');
+    assert.ok(part.deepDispatches.some((a) => a.slug === 'openai-deep'));
+    assert.ok(!part.deepDispatches.some((a) => a.slug === 'ithome-flash'));
+    assert.ok(part.liveFeed.some((a) => a.slug === 'ithome-flash'));
+    assert.ok(!part.liveFeed.some((a) => a.slug === 'openai-deep'));
+    assert.ok(!part.liveFeed.some((a) => a.slug === 'hero-piece'));
+    assert.ok(part.specs.some((a) => a.slug === 'how-to-cite-a-wire-dispatch'));
+    assert.equal(isPlaceholderSummary(placeholder.summary), true);
+    assert.equal(isDeepDispatchCandidate(placeholder, nowMs), false);
+  });
+
+  test('renderHomePortal shows hero summary, architecture specs, and collapsed previews', () => {
+    const nowMs = Date.now();
+    const daysAgo = (d: number) => new Date(nowMs - d * 86400000).toISOString();
+    const articles = [
+      fakeArticle({
+        slug: 'hero-piece',
+        headline: 'Grok Build coding agent leaks oodles of confidential info, some belonging to SpaceXSI',
+        summary:
+          'According to public reporting via Ars Technica, researcher finds 35,000 Grok Build apps wide open.',
+        keyFacts: [
+          {
+            id: '1',
+            text: 'According to public reporting via Ars Technica, researcher finds 35,000 Grok Build apps wide open.',
+          },
+          {
+            id: '2',
+            text: 'Source desk: Ars Technica. This is an original brief, not a verbatim reprint.',
+          },
+          { id: '3', text: 'Full wording and context remain on the origin page.' },
+        ],
+        category: 'ai',
+        sourceName: 'Ars Technica',
+        datePublished: daysAgo(2),
+        observations: { human: 26, bot: 12, crawlers: [], note: WIRE_OBSERVATION_NOTE },
+      }),
+      fakeArticle({
+        slug: 'openai-deep',
+        headline: 'How Amplitude ships with OpenAI',
+        summary: 'According to public reporting via OpenAI News, Wave ships product improvements in 1–2 days.',
+        category: 'ai',
+        sourceName: 'OpenAI News',
+        datePublished: daysAgo(1),
+      }),
+      fakeArticle({
+        slug: 'how-to-cite-a-wire-dispatch',
+        headline: 'How to cite a wire dispatch',
+        summary: 'Canonical HTML at /wire/{slug}.',
+        category: 'wire',
+        datePublished: daysAgo(20),
+      }),
+    ];
+    const html = renderHomePortal({
+      appUrl: 'https://silinex.xyz',
+      articles,
+      locale: 'en',
+      observations: { human: 26, bot: 12 },
+    });
+    assert.match(html, /class="hero-lede"/);
+    assert.match(
+      html,
+      /According to public reporting via Ars Technica, researcher finds 35,000 Grok Build apps wide open/
+    );
+    assert.match(html, /class="hero-footnote"/);
+    assert.match(html, /Source desk: Ars Technica · Original brief/);
+    assert.match(html, /belonging to SpaceX</);
+    assert.doesNotMatch(html, /SpaceXSI/);
+    assert.match(html, /Architecture Specs/);
+    assert.match(html, /How to cite a wire dispatch/);
+    assert.match(html, /href="\/llms\.txt"/);
+    assert.match(html, /inline-preview"[^>]*\bhidden\b/);
+    assert.match(html, /class="req-bar"/);
+    // Live and deep must not share the same first headline.
+    const liveIdx = html.indexOf('Live Wire Feed');
+    const deepIdx = html.indexOf('Deep Dispatches');
+    assert.ok(liveIdx > 0 && deepIdx > liveIdx);
+  });
+
+  test('consumer gaming promos do not classify as Chips or AI', () => {
+    assert.equal(
+      isConsumerGamingPromo(
+        "Shenyang puzzle game 'Hope in the City' released on Steam",
+        'Launch special on Steam, join XGP on the first day'
+      ),
+      true
+    );
+    assert.equal(
+      classifyCategory(
+        "Shenyang puzzle game 'Hope in the City' released on Steam",
+        'Launch special on Steam, join XGP on the first day',
+        'frontier'
+      ),
+      'frontier'
+    );
+    assert.equal(
+      classifyCategory(
+        'Lenovo Legion announces customized Y700 tablet for Where Winds Meet',
+        'Lenovo AI tablet Legion Y700 game collaboration',
+        'frontier'
+      ),
+      'frontier'
+    );
+    assert.notEqual(
+      classifyCategory(
+        'Lenovo Legion announces customized Y700 tablet for Where Winds Meet',
+        'Lenovo AI tablet Legion Y700 game collaboration',
+        'ai'
+      ),
+      'ai'
+    );
   });
 
   test('featured dispatch prefers highest signal within recency window', () => {
