@@ -92,38 +92,30 @@ Prefer the console at ${base}/console if you want a visual operator surface.
 `,
     '/connect.md': `# Connect your agent
 
-Humans use the console. Agents use MCP or REST against the same workspace. Cursor and Claude Desktop share one stdio JSON. Remote clients use ${base}/mcp.
-
 HTML: ${base}/connect
 
-## Humans / operators
+## Live Signal MCP (public, no token)
 
-Admin (\`nxo_*\`) or registered accounts (\`nxu_*\`) unlock the console. Plans gate quotas and optional publish surfaces.
+Streamable HTTP: ${base}/mcp/signal
+Card: ${base}/.well-known/mcp/signal/server-card.json
 
-## Agents
-
-Mint an \`nxa_*\` token once, then call \`/mcp\` or \`/api\`. Agents never need a browser — only data contracts. Tokens never appear on directory or feed surfaces.
-
-## Steps
-
-1. Register or log in, then mint an \`nxa_*\` token in ${base}/console/agents.
-2. For remote clients use ${base}/mcp with \`Authorization: Bearer nxa_*\`; for Cursor paste the stdio JSON from the Agents console (point \`args\` at \`dist/mcp-server.cjs\`).
-3. Confirm Silicon Nexus tools appear (\`initialize\` / \`tools/list\`).
-4. Ask the agent to write a body fact (with source), search it, or run handoff → assume.
-
-## Smallest call
+Tools:
+- \`get_wire_heartbeat\` — L0 (~30 tokens)
+- \`query_verified_signals\` — A2A/L1 signed facts + honest_telemetry
+- \`get_dispatch_detail\` — L2 Markdown by slug
 
 \`\`\`bash
-curl -s -X POST ${base}/api/agent/Alpha-7/memory \\
-  -H "Authorization: Bearer nxa_YOUR_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{"mission":{"goal":"map sector B"},"_nexus":{"source":"cursor-session"}}'
-
-curl -s "${base}/api/memory/search?q=sector&agentId=Alpha-7" \\
-  -H "Authorization: Bearer nxa_YOUR_TOKEN"
+curl -s -X POST ${base}/mcp/signal \\
+  -H 'Content-Type: application/json' \\
+  -H 'Accept: application/json, text/event-stream' \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 \`\`\`
 
-Machine cards: ${base}/.well-known/agent.json · ${base}/.well-known/mcp/server-card.json
+## Hub body MCP (Bearer nxa_*)
+
+Authenticated body / continuity tools live at ${base}/mcp. Mint a token in ${base}/console/agents.
+
+Machine cards: ${base}/.well-known/agent.json · ${base}/.well-known/mcp/signal/server-card.json · ${base}/.well-known/mcp/server-card.json
 `,
     '/cookbook.md': `# Cookbook
 

@@ -35,6 +35,8 @@ export function buildMcpServerCard(appUrl: string) {
       agentCard: `${appUrl}/.well-known/agent-card.json`,
       hubCard: `${appUrl}/.well-known/agent.json`,
       openApi: `${appUrl}/openapi.yaml`,
+      signalMcp: `${appUrl}/mcp/signal`,
+      signalServerCard: `${appUrl}/.well-known/mcp/signal/server-card.json`,
       wireMcp: `${appUrl}/mcp/wire`,
       wireServerCard: `${appUrl}/.well-known/mcp/wire/server-card.json`,
     },

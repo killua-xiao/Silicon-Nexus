@@ -46,7 +46,9 @@ describe('shared public chrome', () => {
     assert.match(SITE_CHROME_CSS, /--wrap-console:\s*72rem/);
     assert.match(SITE_CHROME_CSS, /\.wrap-console\s*\{[^}]*max-width:\s*var\(--wrap-console\)/s);
     assert.doesNotMatch(SITE_CHROME_CSS, /--wrap:\s*720px/);
-    assert.match(SITE_CHROME_CSS, /@media \(max-width: 640px\)/);
+    assert.match(SITE_CHROME_CSS, /@media \(max-width: 768px\)/);
+    assert.match(SITE_CHROME_CSS, /overflow-x:\s*clip/);
+    assert.match(SITE_CHROME_CSS, /nav-collapse/);
     assert.doesNotMatch(SITE_CHROME_CSS, /linear-gradient|#7c3aed|#8b5cf6/i);
   });
 
@@ -100,13 +102,15 @@ describe('shared public chrome', () => {
     assert.match(header, /<nav class="primary" aria-label="Primary">/);
     assert.match(header, /href="\/connect"[^>]*aria-current="page"/);
     assert.doesNotMatch(header, /href="\/"[^>]*aria-current="page"/);
+    // Primary no longer duplicates Observation (/feed); footer keeps the link.
+    assert.doesNotMatch(header, /href="\/feed"/);
     assert.match(header, />中文</);
 
     const footer = renderSiteFooterHtml({ locale: 'en', pathHref: (path) => path });
     assert.match(footer, /class="site-footer"/);
     assert.match(footer, />Home</);
     assert.match(footer, />MCP &amp; API</);
-    assert.match(footer, />Observation</);
+    assert.match(footer, /href="\/feed"[^>]*>Observation</);
     assert.match(footer, />About</);
     for (const item of FOOTER_DISCOVERY) {
       assert.match(footer, new RegExp(item.label.replace('.', '\\.')));
@@ -144,7 +148,11 @@ describe('shared public chrome', () => {
       assert.match(spa, /<nav class="primary" aria-label="Primary">/);
       assert.match(spa, /Silicon Nexus/);
       assert.match(spa, /MCP &amp; API/);
-      assert.match(spa, /Observation/);
+      // Channel tab keeps Observation (Telemetry); primary must not duplicate /feed.
+      assert.match(spa, /Observation \(Telemetry\)/);
+      assert.match(spa, /href="\/topic\/observation"/);
+      const primary = spa.match(/<nav class="primary"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
+      assert.doesNotMatch(primary, /href="\/feed"/);
       assert.match(spa, /class="site-footer"/);
       assert.match(spa, /Silicon News Wire/);
       assert.match(spa, /llms\.txt/);
@@ -159,6 +167,10 @@ describe('shared public chrome', () => {
     const about = renderSpaChrome('/about');
     assert.match(about, /aria-current="page"[^>]*>About</);
     const feed = renderSpaChrome('/feed');
-    assert.match(feed, /aria-current="page"[^>]*>Observation</);
+    assert.match(feed, /href="\/feed"[^>]*>Observation</); // footer only
+    const wireHome = renderHomeHtml('https://silinex.xyz', [], 'en');
+    assert.match(wireHome, /Observation \(Telemetry\)/);
+    const wirePrimary = wireHome.match(/<nav class="primary"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || '';
+    assert.doesNotMatch(wirePrimary, /href="\/feed"/);
   });
 });

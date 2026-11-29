@@ -387,6 +387,32 @@ function migrateWireSchema(database: Database.Database) {
       query_len INTEGER,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS signal_subscriptions (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      source TEXT NOT NULL DEFAULT 'daily_brief',
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_signal_subscriptions_status
+      ON signal_subscriptions(status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS agent_access_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      lod TEXT,
+      tokens_est INTEGER,
+      signed INTEGER NOT NULL DEFAULT 0,
+      verified INTEGER,
+      path TEXT NOT NULL,
+      ua TEXT,
+      detail TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_agent_access_created
+      ON agent_access_log(created_at DESC);
   `);
 
   ensureColumn(database, 'articles', 'headline_zh', "TEXT NOT NULL DEFAULT ''");
@@ -396,10 +422,25 @@ function migrateWireSchema(database: Database.Database) {
   ensureColumn(database, 'articles', 'source_url', 'TEXT');
   ensureColumn(database, 'articles', 'source_name', 'TEXT');
   ensureColumn(database, 'articles', 'external_id', 'TEXT');
+  // Signal packet (additive; legacy rows stay readable via fallbacks).
+  ensureColumn(database, 'articles', 'tldr_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(database, 'articles', 'tldr_zh_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(database, 'articles', 'brief_body', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(database, 'articles', 'brief_body_zh', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(database, 'articles', 'entities_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(database, 'articles', 'signal_type', "TEXT NOT NULL DEFAULT 'other'");
+  ensureColumn(database, 'articles', 'impact_score', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(database, 'articles', 'key_metrics_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(database, 'articles', 'source_tier', 'TEXT');
+  ensureColumn(database, 'articles', 'corroborating_sources_json', "TEXT NOT NULL DEFAULT '[]'");
   database.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_articles_external_id
       ON articles(external_id)
       WHERE external_id IS NOT NULL AND external_id != '';
+    CREATE INDEX IF NOT EXISTS idx_articles_impact_published
+      ON articles(status, impact_score DESC, date_published DESC);
+    CREATE INDEX IF NOT EXISTS idx_articles_source_tier
+      ON articles(status, source_tier, date_published DESC);
   `);
 
   try {

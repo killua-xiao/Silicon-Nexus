@@ -6,9 +6,11 @@ const KNOWN_EXACT = new Set([
   '/agent.json',
   '/.well-known/agent.json',
   '/.well-known/agent-card.json',
+  '/agent-card.json',
   '/.well-known/llms.txt',
   '/.well-known/mcp/server-card.json',
   '/.well-known/mcp/wire/server-card.json',
+  '/.well-known/mcp/signal/server-card.json',
   '/.well-known/openapi.json',
   '/.well-known/openapi.yaml',
   '/robots.txt',
@@ -28,6 +30,7 @@ const KNOWN_EXACT = new Set([
 
 const HUB_MD = /^\/(about|docs|connect|cookbook|feed|pricing|directory|privacy|terms)\.md$/i;
 const WIRE_TWIN = /^\/wire\/[^/]+\.(json|md)$/i;
+const ENTITY_TWIN = /^\/entity\/[^/]+\.(json|md)$/i;
 const TOPIC_JSON = /^\/topic\/[^/]+\.json$/i;
 const FEED_TWIN = /^\/feed\/[^/]+\.(json|md)$/i;
 const SITE_LLMS = /^\/sites\/[^/]+\/llms\.txt$/i;
@@ -47,6 +50,7 @@ export function isKnownMachinePath(pathname: string): boolean {
   if (KNOWN_EXACT.has(path) || HUB_MD.test(path)) return true;
   return (
     WIRE_TWIN.test(path) ||
+    ENTITY_TWIN.test(path) ||
     TOPIC_JSON.test(path) ||
     FEED_TWIN.test(path) ||
     SITE_LLMS.test(path) ||

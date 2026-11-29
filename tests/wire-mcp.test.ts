@@ -9,6 +9,7 @@ import { LATEST_PROTOCOL_VERSION } from '@modelcontextprotocol/sdk/types.js';
 import { buildMcpServerCard } from '../src/server/mcpCard.ts';
 import { createMcpHttpRouter } from '../src/server/mcpHttp.ts';
 import { registerHubPageRoutes } from '../src/server/hubPageRoutes.ts';
+import { machineAgentHeadersMiddleware } from '../src/server/machineHeaders.ts';
 import { isKnownMachinePath, should404MachinePath } from '../src/server/machinePaths.ts';
 import { isSpaCatchAllExcluded } from '../src/server/spaSurfaces.ts';
 import { WIRE_MCP_TOOLS, buildWireMcpServerCard } from '../src/server/wireMcp.ts';
@@ -36,6 +37,8 @@ describe('public Wire MCP', { concurrency: 1 }, () => {
 
   async function withApp(run: (base: string) => Promise<void>) {
     const app = express();
+    // Match production: machine header wrapper must not strip HTTP status on /mcp 401.
+    app.use(machineAgentHeadersMiddleware({ nodeHost: 'silinex.xyz' }));
     app.use(express.json({ limit: '500kb' }));
     app.get('/.well-known/mcp/server-card.json', (_req, res) => {
       res.type('application/json').json(buildMcpServerCard(APP_URL));
@@ -175,8 +178,20 @@ describe('public Wire MCP', { concurrency: 1 }, () => {
         }),
       });
       assert.equal(res.status, 401);
+      assert.ok(res.headers.get('content-type')?.includes('application/json'));
+      assert.ok(res.headers.get('x-token-estimate'));
       const body = (await res.json()) as { error: { message: string } };
       assert.match(body.error.message, /Unauthorized/i);
+
+      // Bare curl-style Accept must still get a real HTTP status line (not HTTP/0.9 body-only).
+      const bare = await fetch(`${base}/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+      assert.equal(bare.status, 401);
+      const bareBody = (await bare.json()) as { error: { code: number; message: string } };
+      assert.equal(bareBody.error.code, -32001);
     });
   });
 

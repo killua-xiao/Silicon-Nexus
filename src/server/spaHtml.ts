@@ -4,6 +4,7 @@ import {
   resolveHubPageMeta,
   type HubPageMeta,
 } from '../lib/hubPageMeta.ts';
+import { ensureSiteAnalyticsBeforeHeadClose } from './siteAnalytics.ts';
 
 function escapeHtml(value: string): string {
   return value
@@ -133,5 +134,7 @@ export function rewriteSpaHtml(
   if (meta?.blurb) {
     out = replaceStaticBlurb(out, meta.blurb);
   }
+  // Baidu Tongji: one install point — always before </head> on every SPA surface.
+  out = ensureSiteAnalyticsBeforeHeadClose(out);
   return out;
 }

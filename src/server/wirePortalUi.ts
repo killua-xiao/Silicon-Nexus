@@ -4,8 +4,10 @@
  */
 import type { Locale } from '../i18n/messages.ts';
 import { SITE_LEGAL } from '../legal/site.ts';
+import { tierBadgeLabel } from './wireCluster.ts';
+import { sourceTierByName } from './wireIngest.ts';
 import { localizeWireArticle } from './wireLocalize.ts';
-import type { WireArticle, WireCategorySlug } from './wireTypes.ts';
+import type { WireArticle, WireCategorySlug, WireSourceTier } from './wireTypes.ts';
 import { WIRE_CATEGORIES, wireCategory } from './wireTypes.ts';
 
 export const WIRE_WRAP_PX = 1440;
@@ -25,8 +27,14 @@ export const ARCHITECTURE_SPEC_ORDER = [
   'readable-by-carbon-native-to-silicon',
 ] as const;
 
-/** Hero FEATURED DISPATCH considers articles published within this many days. */
-export const FEATURED_RECENCY_DAYS = 7;
+/**
+ * Hero FEATURED DISPATCH recency window (days).
+ * Prefer 24–48h high-impact L1/L2 signals so the hero rotates off stale wire.
+ */
+export const FEATURED_RECENCY_DAYS = 2;
+
+/** Explicit hour window used by pickFeaturedDispatch (24–48h). */
+export const FEATURED_RECENCY_HOURS = 48;
 
 /** Deep Dispatches engagement window. */
 export const DEEP_RECENCY_HOURS = 72;
@@ -35,7 +43,7 @@ const PLACEHOLDER_SUMMARY_RE =
   /Paraphrased Silicon News Wire brief filed from|Open the Chinese edition \(\?lang=zh\) for the full editorial rewrite/i;
 
 const DEEP_SOURCE_RE =
-  /Semiconductor Engineering|Ars Technica|OpenAI News|DeepMind|Quanta|MIT Technology Review|IEEE Spectrum|Google Research|BAIR|Hugging Face|Lil'?Log|Interconnects|Synced|量子位|机器之心/i;
+  /Semiconductor Engineering|Ars Technica|OpenAI News|Anthropic|DeepMind|Quanta|MIT Technology Review|IEEE Spectrum|Google Research|BAIR|Hugging Face|SemiAnalysis|ServeTheHome|EE Times|MCP GitHub|Lil'?Log|Interconnects|Synced|量子位|机器之心|arXiv/i;
 
 const DEEP_CATEGORY = new Set<WireCategorySlug>(['platform', 'observation', 'silicon', 'wire']);
 
@@ -46,9 +54,17 @@ function signalScore(article: WireArticle): number {
   return (article.observations?.human || 0) * 2 + (article.observations?.bot || 0);
 }
 
+/** Featured ranking: impact_score primary, then engagement, then recency. */
+export function featuredRankScore(article: WireArticle): number {
+  const impact = article.impactScore && article.impactScore > 0 ? article.impactScore : 0;
+  const engagement = signalScore(article);
+  // impact 1–10 dominates; engagement breaks ties among equal-impact (or legacy) rows.
+  return impact * 1000 + engagement;
+}
+
 function bySignalThenRecency(a: WireArticle, b: WireArticle): number {
-  const sig = signalScore(b) - signalScore(a);
-  if (sig) return sig;
+  const rank = featuredRankScore(b) - featuredRankScore(a);
+  if (rank) return rank;
   return String(b.datePublished).localeCompare(String(a.datePublished));
 }
 
@@ -63,6 +79,26 @@ export function cleanWireHeadline(headline: string): string {
     .replace(/\b(OpenAI|DeepMind|Anthropic|NVIDIA|Tesla)SI\b/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .trim();
+}
+
+/** Resolve desk tier from article column or ingest config fallback. */
+export function resolveArticleTier(article: WireArticle): WireSourceTier | null {
+  return article.sourceTier || sourceTierByName(article.sourceName);
+}
+
+export function renderTierBadge(tier: WireSourceTier | null | undefined): string {
+  const label = tierBadgeLabel(tier);
+  if (!label || !tier) return '';
+  const cls = tier === 'L1' ? 'tier-l1' : tier === 'L2' ? 'tier-l2' : 'tier-l3';
+  return `<span class="tier-badge ${cls}">[${escapeHtml(label)}]</span>`;
+}
+
+export function filterArticlesByTier(
+  articles: WireArticle[],
+  tier: WireSourceTier | null | undefined
+): WireArticle[] {
+  if (!tier) return articles;
+  return articles.filter((a) => resolveArticleTier(a) === tier);
 }
 
 export function isPlaceholderSummary(summary: string): boolean {
@@ -181,8 +217,8 @@ export function partitionHomeColumns(
 }
 
 /**
- * Pick FEATURED DISPATCH for the hero: highest-signal piece in the last
- * FEATURED_RECENCY_DAYS, else newest non-architecture article.
+ * Pick FEATURED DISPATCH for the hero: highest impact (or engagement) piece
+ * in the last FEATURED_RECENCY_HOURS (48h), else newest non-architecture article.
  * Never feature an untranslated English placeholder stub.
  */
 export function pickFeaturedDispatch(
@@ -201,7 +237,7 @@ export function pickFeaturedDispatch(
     return fallback[0] || articles[0] || null;
   }
 
-  const cutoffMs = nowMs - FEATURED_RECENCY_DAYS * 24 * 60 * 60 * 1000;
+  const cutoffMs = nowMs - FEATURED_RECENCY_HOURS * 60 * 60 * 1000;
   const recent = pool.filter((a) => {
     const t = Date.parse(a.datePublished);
     return Number.isFinite(t) && t >= cutoffMs;
@@ -209,6 +245,7 @@ export function pickFeaturedDispatch(
   if (recent.length) {
     return [...recent].sort(bySignalThenRecency)[0] || null;
   }
+  // Outside the 48h window: rotate to newest eligible piece (never park on stale wire).
   return [...pool].sort(byRecency)[0] || null;
 }
 
@@ -347,13 +384,28 @@ export function wirePortalCss(): string {
   --on-accent: #FFFFFF;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: var(--carbon-paper); color: var(--ink); }
+html, body {
+  margin: 0; min-height: 100%; background: var(--carbon-paper); color: var(--ink);
+  overflow-x: clip;
+}
 body { font-family: var(--font-body); font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
 a { color: var(--wire-blue); text-decoration: none; }
 a:hover { color: var(--accent-bright); }
 :focus-visible { outline: 2px solid var(--wire-blue); outline-offset: 2px; }
-.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
-.wrap-console { max-width: var(--wrap-console); margin: 0 auto; padding: 0 16px; }
+.wrap { max-width: var(--wrap); margin-inline: auto; margin-top: 0; margin-bottom: 0; padding: 0 24px; }
+.wrap-console { max-width: var(--wrap-console); margin-inline: auto; padding: 0 16px; }
+.hero-grid, .matrix, .hero-editorial, .hero-terminal, .matrix-col, .deep-card,
+.terminal-pane, .terminal-foot, .nav-collapse, .site-header .wrap, .feed-list li,
+.widget, .inline-preview, .observation-panels {
+  min-width: 0;
+}
+pre, code, .inline-preview, .terminal-pane pre, .body pre, .body code {
+  max-width: 100%;
+}
+.inline-preview, .terminal-pane, .terminal-pane pre, .body pre {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 
 /* Protocol ticker */
 .protocol-ticker {
@@ -381,7 +433,7 @@ a:hover { color: var(--accent-bright); }
 .site-header .wrap {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px;
 }
-.brand { display: flex; align-items: baseline; gap: 10px; color: var(--ink); text-decoration: none; }
+.brand { display: flex; align-items: baseline; gap: 10px; color: var(--ink); text-decoration: none; min-width: 0; flex-shrink: 0; }
 .brand:hover { color: var(--ink); }
 .brand strong { font-family: var(--font-display); font-size: 1.05rem; letter-spacing: -0.03em; font-weight: 700; text-transform: uppercase; }
 .brand .badge {
@@ -389,12 +441,40 @@ a:hover { color: var(--accent-bright); }
   color: var(--wire-blue); border: 1px solid color-mix(in srgb, var(--wire-blue) 35%, transparent);
   padding: 2px 6px;
 }
+.header-tools {
+  display: none; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0;
+}
+.header-switch-slot {
+  display: inline-flex; align-items: center; min-height: 36px;
+}
+.nav-menu-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; min-height: 44px; min-width: 44px;
+  border: 1px solid var(--grid-line); background: var(--carbon-card); color: var(--ink);
+  cursor: pointer; padding: 0;
+}
+.nav-menu-btn:hover { border-color: var(--wire-blue); color: var(--wire-blue); }
+.nav-menu-icon {
+  display: block; width: 16px; height: 2px; background: currentColor; position: relative;
+}
+.nav-menu-icon::before, .nav-menu-icon::after {
+  content: ""; position: absolute; left: 0; width: 16px; height: 2px; background: currentColor;
+}
+.nav-menu-icon::before { top: -5px; }
+.nav-menu-icon::after { top: 5px; }
+.nav-backdrop {
+  display: none; position: fixed; inset: 0; z-index: 45;
+  background: rgba(11, 13, 16, 0.45); border: 0; padding: 0; cursor: pointer;
+}
+.nav-collapse {
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+}
 nav.primary { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
 nav.primary a, nav.primary button {
   color: var(--ink-muted); font-size: 12px; padding: 6px 10px; border: 0; background: transparent;
   cursor: pointer; font-family: var(--font-mono); letter-spacing: 0.04em; text-transform: uppercase; text-decoration: none;
 }
-nav.primary a:hover, nav.primary a[aria-current="page"] {
+nav.primary a:hover, nav.primary a[aria-current="page"], nav.primary button:hover {
   color: var(--wire-blue); background: color-mix(in srgb, var(--wire-blue) 8%, transparent);
 }
 nav.primary a.nav-cta {
@@ -407,6 +487,7 @@ nav.primary a.nav-cta:hover { border-color: var(--wire-blue); color: var(--wire-
 .channel-tabs a {
   font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--ink-muted); padding: 8px 12px; border-right: 1px solid var(--grid-line); text-decoration: none;
+  white-space: nowrap;
 }
 .channel-tabs a:last-child { border-right: 0; }
 .channel-tabs a:hover, .channel-tabs a[aria-current="page"] { color: var(--wire-blue); background: color-mix(in srgb, var(--wire-blue) 6%, white); }
@@ -477,9 +558,12 @@ nav.primary a.nav-cta:hover { border-color: var(--wire-blue); color: var(--wire-
 .terminal-pane .tok-bool { color: #FBBF24; }
 .terminal-foot {
   border-top: 1px solid var(--terminal-border); padding: 10px 14px; display: flex; gap: 8px; align-items: center; justify-content: space-between;
-  font-family: var(--font-mono); font-size: 11px; background: var(--terminal-cell);
+  font-family: var(--font-mono); font-size: 11px; background: var(--terminal-cell); min-width: 0;
 }
-.terminal-foot code { color: #94A3B8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-foot code {
+  flex: 1; min-width: 0; color: #94A3B8; overflow-x: auto; white-space: nowrap;
+  -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+}
 .terminal-foot button {
   border: 1px solid var(--terminal-border); background: transparent; color: var(--emerald);
   font: inherit; padding: 6px 10px; cursor: pointer; text-transform: uppercase; letter-spacing: 0.06em; flex-shrink: 0;
@@ -502,13 +586,97 @@ nav.primary a.nav-cta:hover { border-color: var(--wire-blue); color: var(--wire-
 .feed-list { list-style: none; margin: 0; padding: 0; }
 .feed-list li { border-bottom: 1px solid var(--grid-line); padding: 14px 16px; }
 .feed-list time { font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.feed-list .cat { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wire-blue); margin: 6px 0; }
+.feed-list .cat { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wire-blue); margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .feed-list a.title { color: var(--ink); font-weight: 600; font-size: 14px; letter-spacing: -0.02em; display: block; }
 .feed-list a.title:hover { color: var(--wire-blue); }
-.state-pills { display: flex; gap: 6px; margin-top: 8px; font-family: var(--font-mono); font-size: 10px; }
+.tier-badge {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase;
+  font-weight: 600; padding: 1px 5px; border: 1px solid var(--grid-line); color: var(--ink-muted);
+  white-space: nowrap;
+}
+.tier-badge.tier-l1 { color: var(--emerald); border-color: color-mix(in srgb, var(--emerald) 45%, var(--grid-line)); }
+.tier-badge.tier-l2 { color: var(--wire-blue); border-color: color-mix(in srgb, var(--wire-blue) 40%, var(--grid-line)); }
+.tier-badge.tier-l3 { color: var(--ink-muted); }
+.tier-filter {
+  display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;
+}
+.tier-filter a {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink-muted); border: 1px solid var(--grid-line); padding: 5px 8px; text-decoration: none;
+}
+.tier-filter a:hover, .tier-filter a[aria-current="page"] {
+  color: var(--emerald); border-color: color-mix(in srgb, var(--emerald) 45%, var(--grid-line));
+}
+.corroborating {
+  border-top: 1px solid var(--grid-line); padding: 16px 24px 20px; background: var(--carbon-card);
+}
+.corroborating h3 {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--ink-muted); margin: 0 0 10px; font-weight: 500;
+}
+.corroborating ul { list-style: none; margin: 0; padding: 0; }
+.corroborating li {
+  font-family: var(--font-mono); font-size: 12px; padding: 6px 0; border-top: 1px solid var(--grid-line);
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline;
+}
+.corroborating li:first-child { border-top: 0; padding-top: 0; }
+.corroborating a { color: var(--wire-blue); }
+.entity-row {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0 0;
+  font-family: var(--font-mono); font-size: 11px;
+}
+.entity-label {
+  letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-muted); margin-right: 4px;
+}
+.entity-chip {
+  border: 1px solid var(--grid-line); color: var(--ink); padding: 3px 8px; text-decoration: none;
+  background: var(--carbon-card);
+}
+.entity-chip:hover { border-color: var(--wire-blue); color: var(--wire-blue); }
+.archival-inline {
+  font-family: var(--font-mono); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--signal-orange); border: 1px solid color-mix(in srgb, var(--signal-orange) 40%, var(--grid-line));
+  padding: 1px 6px; white-space: nowrap;
+}
+.archival-candidate {
+  border: 1px solid color-mix(in srgb, var(--signal-orange) 35%, var(--grid-line));
+  background: color-mix(in srgb, var(--signal-orange) 6%, var(--carbon-card));
+  padding: 14px 16px; margin: 0 0 16px;
+}
+.archival-badge {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--signal-orange); margin: 0 0 8px; font-weight: 600;
+}
+.archival-copy { margin: 0 0 8px; color: var(--ink-muted); font-size: 13px; }
+.archival-cta { margin: 0; font-family: var(--font-mono); font-size: 12px; }
+.archival-cta a { color: var(--signal-orange); }
+.agent-glass-list { list-style: none; margin: 0; padding: 0; }
+.agent-glass-list li {
+  border-top: 1px solid var(--grid-line); padding: 10px 0;
+}
+.agent-glass-list li:first-child { border-top: 0; padding-top: 4px; }
+.agent-glass-row {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  font-family: var(--font-mono); font-size: 11px;
+}
+.agent-lod {
+  color: var(--wire-blue); letter-spacing: 0.06em; font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--wire-blue) 35%, var(--grid-line));
+  padding: 1px 6px;
+}
+.agent-tok { color: var(--ink-muted); }
+.agent-sig { color: var(--signal-orange); }
+.agent-glass-meta {
+  margin-top: 4px; font-family: var(--font-mono); font-size: 10px; color: var(--ink-muted);
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.agent-glass-meta code { color: var(--ink); font-size: 10px; }
+.agent-glass-api { margin: 10px 0 0; font-size: 11px; }
+.agent-glass-api a { color: var(--wire-blue); }
+.state-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-family: var(--font-mono); font-size: 10px; }
 .state-pills a, .state-pills button {
   border: 1px solid var(--grid-line); color: var(--ink-muted); padding: 2px 6px; background: var(--carbon-card);
-  cursor: pointer; font: inherit; text-decoration: none;
+  cursor: pointer; font: inherit; text-decoration: none; display: inline-flex; align-items: center;
 }
 .state-pills a:hover, .state-pills button:hover, .state-pills button[aria-expanded="true"] {
   border-color: var(--wire-blue); color: var(--wire-blue);
@@ -518,7 +686,7 @@ nav.primary a.nav-cta:hover { border-color: var(--wire-blue); color: var(--wire-
   border-bottom: 1px solid var(--grid-line); padding: 20px 18px; background: var(--carbon-card);
 }
 .deep-card + .deep-card { border-top: 0; }
-.deep-card .cat { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--wire-blue); margin: 0 0 8px; }
+.deep-card .cat { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--wire-blue); margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .deep-card h2 { font-family: var(--font-display); font-size: 1.25rem; letter-spacing: -0.03em; margin: 0 0 8px; font-weight: 700; line-height: 1.25; }
 .deep-card h2 a { color: var(--ink); }
 .deep-card h2 a:hover { color: var(--wire-blue); }
@@ -552,6 +720,98 @@ nav.primary a.nav-cta:hover { border-color: var(--wire-blue); color: var(--wire-
 .radar-stats .val.silicon { color: var(--emerald); }
 .radar-stats .lbl { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); margin-top: 4px; }
 .radar-note { margin: 12px 0 0; font-size: 12px; color: var(--ink-muted); }
+
+/* Retention: Related Signals / Quick Copy / Divergence / Subscribe */
+.quick-copy {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+  padding: 12px 24px; border-bottom: 1px solid var(--grid-line);
+  background: var(--terminal-bg); color: var(--terminal-ink);
+}
+.quick-copy .qc-label {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #94A3B8; margin-right: 4px;
+}
+.qc-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.qc-btn {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em;
+  background: transparent; color: var(--emerald); border: 1px solid var(--terminal-border);
+  padding: 6px 10px; cursor: pointer; border-radius: 0;
+}
+.qc-btn:hover { border-color: var(--emerald); color: #34D399; }
+.qc-btn.is-copied { color: var(--signal-orange); border-color: color-mix(in srgb, var(--signal-orange) 50%, transparent); }
+
+.related-signals { border-top: 1px solid var(--grid-line); background: var(--carbon-card); }
+.related-signals .matrix-head { margin: 0; border-left: 0; border-right: 0; }
+.related-list { list-style: none; margin: 0; padding: 0; }
+.related-list li {
+  padding: 14px 24px; border-bottom: 1px solid var(--grid-line);
+}
+.related-list li:last-child { border-bottom: 0; }
+.related-list .cat {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--wire-blue); margin: 0 0 6px;
+}
+.related-list a { color: var(--ink); font-weight: 600; font-size: 15px; letter-spacing: -0.02em; }
+.related-list a:hover { color: var(--wire-blue); }
+.related-list .meta {
+  font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); margin: 6px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.divergence-list, .bot-ua-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.divergence-list li { border-top: 1px solid var(--grid-line); padding: 10px 0; }
+.divergence-list li:first-child { border-top: 0; padding-top: 0; }
+.divergence-list a { color: var(--ink); font-weight: 600; font-size: 13px; letter-spacing: -0.02em; line-height: 1.35; display: block; }
+.divergence-list a:hover { color: var(--wire-blue); }
+.divergence-list .div-meta {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px;
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink-muted); font-variant-numeric: tabular-nums;
+}
+.divergence-list .ratio { color: var(--emerald); font-weight: 600; }
+.divergence-list .cat { color: var(--wire-blue); }
+
+.bot-ua-list li { border-top: 1px solid var(--grid-line); padding: 10px 0; }
+.bot-ua-list li:first-child { border-top: 0; padding-top: 0; }
+.bot-ua-row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.bot-ua-row code { font-family: var(--font-mono); font-size: 12px; color: var(--ink); }
+.bot-ua-row .hits { font-family: var(--font-mono); font-size: 12px; color: var(--emerald); font-variant-numeric: tabular-nums; }
+.bot-ua-track { height: 4px; background: var(--grid-line); margin-top: 6px; overflow: hidden; }
+.bot-ua-track span { display: block; height: 100%; background: var(--emerald); }
+.bot-ua-pref { margin: 6px 0 0; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-muted); }
+
+.subscribe-card .brief-form {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px;
+}
+.subscribe-card .brief-form input[type="email"] {
+  flex: 1 1 140px; min-width: 0; font-family: var(--font-mono); font-size: 12px;
+  border: 1px solid var(--grid-line); background: var(--carbon-paper); color: var(--ink);
+  padding: 8px 10px; border-radius: 0;
+}
+.subscribe-card .brief-form button {
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  background: var(--ink); color: var(--carbon-paper); border: 1px solid var(--ink);
+  padding: 8px 12px; cursor: pointer;
+}
+.subscribe-card .brief-form button:hover { background: var(--wire-blue); border-color: var(--wire-blue); }
+.subscribe-card .brief-status {
+  margin: 8px 0 0; font-family: var(--font-mono); font-size: 11px; color: var(--emerald);
+}
+.subscribe-card .brief-status.is-error { color: var(--signal-orange); }
+.dispatch-article > .subscribe-card { border-top: 1px solid var(--grid-line); border-bottom: 0; }
+.observation-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.observation-panels .widget { border-bottom: 0; }
+.observation-panels .widget + .widget { border-left: 1px solid var(--grid-line); }
+@media (max-width: 900px) {
+  .observation-panels { grid-template-columns: 1fr; }
+  .observation-panels .widget + .widget { border-left: 0; border-top: 1px solid var(--grid-line); }
+  .quick-copy { padding: 12px 16px; }
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+
 .stratum-seal {
   background: var(--terminal-bg); color: var(--terminal-ink);
   border: 1px solid var(--terminal-border); padding: 14px;
@@ -592,7 +852,7 @@ nav.primary a.nav-cta:hover { border-color: var(--wire-blue); color: var(--wire-
 }
 .dispatch-article .tldr { margin: 0; border: 0; border-bottom: 1px solid var(--grid-line); border-radius: 0; }
 .dispatch-article .body { padding: 24px; max-width: none; }
-.kicker { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--wire-blue); margin: 0 0 8px; }
+.kicker { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--wire-blue); margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 h1 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.2; margin: 0; }
 .lede { color: var(--ink-muted); margin: 12px 0 0; font-size: 15px; }
 .meta { color: var(--ink-muted); font-size: 14px; margin: 12px 0 0; }
@@ -631,6 +891,13 @@ h1 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 700; let
 }
 .topics a:last-child { border-right: 0; }
 .topics a:hover, .topics a[aria-current="page"] { color: var(--wire-blue); background: color-mix(in srgb, var(--wire-blue) 6%, white); }
+.channels-chip-row {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 10px 0 0; border: 0;
+}
+.channels-chip-row a {
+  border: 1px solid var(--grid-line); border-right: 1px solid var(--grid-line); color: var(--ink-muted);
+  padding: 6px 10px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+}
 .cta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .telemetry { border-top: 1px solid var(--grid-line); padding: 20px 0 8px; color: var(--ink-muted); font-size: 13px; }
 .telemetry strong { color: var(--ink); font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -643,27 +910,111 @@ main { min-height: 40vh; }
 
 .site-footer { border-top: 1px solid var(--grid-line); padding: 28px 0 36px; color: var(--ink-muted); font-size: 13px; background: var(--carbon-card); }
 .site-footer p { margin: 0; }
-.site-footer nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 10px; }
 .site-footer a { color: var(--wire-blue); }
 .site-footer .mono { font-family: var(--font-mono); font-size: 11px; }
 
-@media (max-width: 1100px) {
-  .protocol-ticker .wrap { grid-template-columns: 1fr; gap: 2px; }
-  .protocol-ticker { height: auto; padding: 6px 0; }
-  .ticker-disco, .ticker-ratio { text-align: left; }
+/* Desktop / ultrawide: keep split layouts; wrap already caps at 1440px */
+@media (min-width: 1025px) {
+  .hero-grid { grid-template-columns: 7fr 5fr; }
+  .matrix { grid-template-columns: 3fr 5fr 4fr; }
+}
+
+/* Tablet / foldable: single-column hero; Live Wire full-bleed + 2-col Deep/Specs */
+@media (max-width: 1024px) {
+  .wrap { padding: 0 16px; }
+  .protocol-ticker {
+    height: 32px; padding: 0; overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .protocol-ticker::-webkit-scrollbar { display: none; height: 0; }
+  .protocol-ticker .wrap {
+    display: flex; flex-wrap: nowrap; align-items: center; gap: 16px;
+    width: max-content; min-width: 100%; height: 32px; padding: 0 16px;
+    grid-template-columns: none;
+  }
+  .ticker-live, .ticker-disco, .ticker-ratio { text-align: left; flex-shrink: 0; overflow: visible; text-overflow: clip; }
   .hero-grid { grid-template-columns: 1fr; }
-  .hero-editorial { border-right: 0; border-bottom: 1px solid var(--grid-line); }
+  .hero-editorial { border-right: 0; border-bottom: 1px solid var(--grid-line); padding: 28px 20px 24px; }
   .matrix { grid-template-columns: 1fr; }
   .matrix-col { border-right: 0; border-bottom: 1px solid var(--grid-line); }
-  .channel-tabs { display: none; }
-}
-@media (max-width: 640px) {
-  .site-header .wrap { flex-wrap: wrap; height: auto; padding: 10px 16px; }
+  .matrix-col--feed {
+    max-height: 420px; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  }
   .brand .badge { display: none; }
+  .site-header .wrap { gap: 10px; }
+  .nav-collapse {
+    flex: 1; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; justify-content: flex-end;
+  }
+  .nav-collapse::-webkit-scrollbar { display: none; }
+  .channel-tabs, nav.primary { flex-wrap: nowrap; flex-shrink: 0; }
+  nav.primary a, nav.primary button { padding: 6px 8px; }
+  .channel-tabs a { padding: 8px 10px; }
+  .state-pills { gap: 8px; }
+  .state-pills a, .state-pills button {
+    padding: 6px 10px; min-height: 36px; border-radius: 999px;
+  }
+  .btn, .qc-btn, .terminal-foot button, .hero-actions .btn {
+    min-height: 44px;
+  }
+  .topics, .channels-chip-row {
+    display: flex; flex-wrap: wrap; gap: 8px 12px; border: 0;
+  }
+  .topics a, .channels-chip-row a {
+    border: 1px solid var(--grid-line); border-right: 1px solid var(--grid-line);
+  }
+  .tier-filter { gap: 8px 12px; }
+}
+@media (min-width: 769px) and (max-width: 1024px) {
+  .matrix { grid-template-columns: 1fr 1fr; }
+  .matrix-col--feed { grid-column: 1 / -1; }
+  .matrix-col--deep, .matrix-col--rail { border-bottom: 0; }
+  .matrix-col--deep { border-right: 1px solid var(--grid-line); }
+}
+
+/* Phone: compact sticky bar + drawer */
+@media (max-width: 768px) {
+  .site-header { height: 56px; }
+  .site-header .wrap {
+    height: 56px; padding: 0 12px; gap: 8px; flex-wrap: nowrap;
+  }
+  .header-tools { display: inline-flex; }
+  .nav-collapse {
+    position: fixed; top: 0; right: 0; bottom: 0;
+    width: min(320px, 88vw); max-width: 100%;
+    flex: none; flex-direction: column; align-items: stretch; justify-content: flex-start;
+    gap: 16px; padding: 72px 16px 28px;
+    background: var(--carbon-card); border-left: 1px solid var(--grid-line);
+    box-shadow: -12px 0 32px rgba(11, 13, 16, 0.12);
+    transform: translateX(100%); transition: transform 200ms ease;
+    z-index: 50; overflow-x: hidden; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.nav-drawer-open .nav-collapse { transform: translateX(0); }
+  body.nav-drawer-open .nav-backdrop { display: block; }
+  body.nav-drawer-open { overflow: hidden; }
+  .channel-tabs, nav.primary {
+    flex-direction: column; flex-wrap: nowrap; align-items: stretch;
+    width: 100%; gap: 8px; border: 0; background: transparent;
+  }
+  .channel-tabs a, nav.primary a, nav.primary button {
+    border: 1px solid var(--grid-line); border-right: 1px solid var(--grid-line);
+    padding: 10px 12px; min-height: 44px; display: flex; align-items: center;
+    margin: 0;
+  }
+  nav.primary a.nav-cta { margin-left: 0; }
+  .matrix { grid-template-columns: 1fr; }
+  .matrix-col--deep { border-right: 0; }
+  .deep-card .inline-preview:not(.is-open) { display: none !important; }
+  .hero-editorial h1 { font-size: clamp(1.55rem, 7vw, 2.1rem); }
   h1 { font-size: 1.45rem; }
+  .hero-actions { gap: 8px; }
+  .hero-actions .btn { flex: 1 1 auto; justify-content: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ticker-live .dot { box-shadow: none; }
+  .nav-collapse { transition: none; }
 }
 `.trim();
 }
@@ -710,6 +1061,8 @@ type PortalCopy = {
   radarNote: string;
   channels: string;
   fetchNote: string;
+  menu: string;
+  closeMenu: string;
 };
 
 export const ARCHIVE_2050_URL = 'https://archive2050.xyz';
@@ -758,6 +1111,8 @@ function portalCopy(locale: Locale): PortalCopy {
       radarNote: '计数是请求日志，不是收录证明。UA 可被伪造。',
       channels: '频道',
       fetchNote: '请求日志，不是收录证明',
+      menu: '菜单',
+      closeMenu: '关闭菜单',
     };
   }
   return {
@@ -803,6 +1158,8 @@ function portalCopy(locale: Locale): PortalCopy {
     radarNote: 'Counts are request logs, not inclusion proof. UA can be spoofed.',
     channels: 'Channels',
     fetchNote: 'Request log, not inclusion proof',
+    menu: 'Menu',
+    closeMenu: 'Close menu',
   };
 }
 
@@ -860,30 +1217,46 @@ export function renderWireShellHeader(input: {
     return `<a href="${escapeHtml(input.pathHref(href))}"${current}>${escapeHtml(label)}</a>`;
   };
   return `${renderWireTicker(input.locale, input.human, input.bot)}
+    <button type="button" class="nav-backdrop" data-nav-backdrop hidden aria-label="${escapeHtml(c.closeMenu)}"></button>
     <header class="site-header">
       <div class="wrap">
         <a class="brand" href="${escapeHtml(input.pathHref('/'))}">
           <strong>${escapeHtml(c.product)}</strong>
           <span class="badge">${escapeHtml(c.builtFor)}</span>
         </a>
-        <nav class="channel-tabs" aria-label="${escapeHtml(c.channels)}">
-          ${tab('all', '/', c.all)}
-          ${tab('wire', '/topic/ai', c.wireTab)}
-          ${tab('platform', '/topic/platform', c.platformTab)}
-          ${tab('observation', '/topic/observation', c.observationTab)}
-        </nav>
-        <nav class="primary" aria-label="Primary">
-          <a class="nav-cta" href="${escapeHtml(input.pathHref('/connect'))}">${escapeHtml(c.mcp)}</a>
-          <a class="nav-cta" href="${escapeHtml(input.pathHref('/console'))}">${escapeHtml(c.console)}</a>
-          <a href="${escapeHtml(input.langHref)}">${escapeHtml(c.langOther)}</a>
-        </nav>
+        <div class="header-tools">
+          <span class="header-switch-slot" id="slx-header-switch-slot"></span>
+          <button type="button" class="nav-menu-btn" data-nav-toggle data-label-open="${escapeHtml(c.menu)}" data-label-close="${escapeHtml(c.closeMenu)}" aria-expanded="false" aria-controls="site-nav-drawer" aria-label="${escapeHtml(c.menu)}">
+            <span class="nav-menu-icon" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="nav-collapse" id="site-nav-drawer">
+          <nav class="channel-tabs" aria-label="${escapeHtml(c.channels)}">
+            ${tab('all', '/', c.all)}
+            ${tab('wire', '/topic/ai', c.wireTab)}
+            ${tab('platform', '/topic/platform', c.platformTab)}
+            ${tab('observation', '/topic/observation', c.observationTab)}
+          </nav>
+          <nav class="primary" aria-label="Primary">
+            <a class="nav-cta" href="${escapeHtml(input.pathHref('/connect'))}">${escapeHtml(c.mcp)}</a>
+            <a class="nav-cta" href="${escapeHtml(input.pathHref('/console'))}">${escapeHtml(c.console)}</a>
+            <a href="${escapeHtml(input.langHref)}">${escapeHtml(c.langOther)}</a>
+          </nav>
+        </div>
       </div>
     </header>`;
 }
 
-export function renderWireFooter(locale: Locale, pathHref: (path: string) => string): string {
+export function renderWireFooter(
+  locale: Locale,
+  pathHref: (path: string) => string,
+  options?: { subscribeHtml?: string }
+): string {
   const c = portalCopy(locale);
-  return `<footer class="site-footer">
+  const subscribe = options?.subscribeHtml
+    ? `<div class="footer-subscribe wrap" style="padding-top:0;padding-bottom:8px;max-width:var(--wire-wrap)">${options.subscribeHtml}</div>`
+    : '';
+  return `${subscribe}<footer class="site-footer">
       <div class="wrap">
         <p>${escapeHtml(c.wire)} · ${escapeHtml(c.builtFor)}</p>
         <nav>
@@ -930,53 +1303,115 @@ function leadInspectorPayload(appUrl: string, article: WireArticle, locale: Loca
   };
 }
 
-function inspectorScript(): string {
+/** Shared copy / subscribe / terminal inspector handlers for all Wire SSR pages. */
+export function renderWireInteractiveScript(): string {
   return `<script>
 (function(){
-  var root = document.getElementById('state-inspector');
-  if (!root) return;
-  var panes = {
-    html: root.querySelector('[data-pane="html"]'),
-    json: root.querySelector('[data-pane="json"]'),
-    md: root.querySelector('[data-pane="md"]')
-  };
-  var curl = root.querySelector('[data-curl]');
-  var endpoints = {
-    html: root.getAttribute('data-html') || '',
-    json: root.getAttribute('data-json') || '',
-    md: root.getAttribute('data-md') || ''
-  };
-  function show(name){
-    Object.keys(panes).forEach(function(k){
-      if (!panes[k]) return;
-      panes[k].hidden = k !== name;
-    });
-    root.querySelectorAll('[data-state-tab]').forEach(function(btn){
-      btn.setAttribute('aria-selected', btn.getAttribute('data-state-tab') === name ? 'true' : 'false');
-    });
-    if (curl) {
-      var ep = endpoints[name] || endpoints.json;
-      curl.textContent = 'curl -s ' + ep;
-      curl.setAttribute('data-endpoint', ep);
+  function copyText(text, btn){
+    if (!text) return;
+    var label = btn.getAttribute('data-label') || btn.textContent;
+    var done = btn.getAttribute('data-copied') || 'Copied';
+    function ok(){
+      btn.textContent = done;
+      btn.classList.add('is-copied');
+      setTimeout(function(){
+        btn.textContent = label;
+        btn.classList.remove('is-copied');
+      }, 1400);
     }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok).catch(function(){});
+      return;
+    }
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta); ok();
+    } catch (e) {}
   }
-  root.querySelectorAll('[data-state-tab]').forEach(function(btn){
-    btn.addEventListener('click', function(){ show(btn.getAttribute('data-state-tab')); });
-  });
-  var copyBtn = root.querySelector('[data-copy]');
-  if (copyBtn) {
-    copyBtn.addEventListener('click', function(){
-      var ep = (curl && curl.getAttribute('data-endpoint')) || endpoints.json;
-      var text = 'curl -s ' + ep;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function(){
-          copyBtn.textContent = copyBtn.getAttribute('data-copied') || 'Copied';
-          setTimeout(function(){ copyBtn.textContent = copyBtn.getAttribute('data-label') || 'Copy cURL'; }, 1200);
-        });
-      }
+
+  document.querySelectorAll('[data-copy-text]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      copyText(btn.getAttribute('data-copy-text') || '', btn);
     });
+  });
+
+  document.querySelectorAll('[data-brief-form]').forEach(function(form){
+    form.addEventListener('submit', function(ev){
+      ev.preventDefault();
+      var status = form.parentElement && form.parentElement.querySelector('[data-brief-status]');
+      var emailEl = form.querySelector('input[name="email"]');
+      var sourceEl = form.querySelector('input[name="source"]');
+      var email = emailEl && emailEl.value ? String(emailEl.value).trim() : '';
+      var source = sourceEl && sourceEl.value ? String(sourceEl.value) : 'daily_brief';
+      var zh = (document.documentElement.lang || '').toLowerCase().indexOf('zh') === 0;
+      if (status) {
+        status.hidden = false;
+        status.classList.remove('is-error');
+        status.textContent = zh ? '提交中…' : 'Submitting…';
+      }
+      fetch(form.getAttribute('action') || '/api/signal-subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ email: email, source: source })
+      }).then(function(res){ return res.json().then(function(body){ return { res: res, body: body }; }); })
+        .then(function(pack){
+          if (!status) return;
+          if (pack.res.ok && pack.body && pack.body.ok) {
+            status.classList.remove('is-error');
+            status.textContent = zh ? '已订阅 Daily Silicon Brief。' : 'Subscribed to Daily Silicon Brief.';
+            if (emailEl) emailEl.value = '';
+          } else {
+            status.classList.add('is-error');
+            status.textContent = zh ? '邮箱无效或订阅失败。' : 'Invalid email or subscribe failed.';
+          }
+        }).catch(function(){
+          if (!status) return;
+          status.classList.add('is-error');
+          status.textContent = zh ? '网络错误，请稍后重试。' : 'Network error — try again.';
+        });
+    });
+  });
+
+  var root = document.getElementById('state-inspector');
+  if (root) {
+    var panes = {
+      html: root.querySelector('[data-pane="html"]'),
+      json: root.querySelector('[data-pane="json"]'),
+      md: root.querySelector('[data-pane="md"]')
+    };
+    var curl = root.querySelector('[data-curl]');
+    var endpoints = {
+      html: root.getAttribute('data-html') || '',
+      json: root.getAttribute('data-json') || '',
+      md: root.getAttribute('data-md') || ''
+    };
+    function show(name){
+      Object.keys(panes).forEach(function(k){
+        if (!panes[k]) return;
+        panes[k].hidden = k !== name;
+      });
+      root.querySelectorAll('[data-state-tab]').forEach(function(btn){
+        btn.setAttribute('aria-selected', btn.getAttribute('data-state-tab') === name ? 'true' : 'false');
+      });
+      if (curl) {
+        var ep = endpoints[name] || endpoints.json;
+        curl.textContent = 'curl -s ' + ep;
+        curl.setAttribute('data-endpoint', ep);
+      }
+    }
+    root.querySelectorAll('[data-state-tab]').forEach(function(btn){
+      btn.addEventListener('click', function(){ show(btn.getAttribute('data-state-tab')); });
+    });
+    var copyBtn = root.querySelector('[data-copy]');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function(){
+        var ep = (curl && curl.getAttribute('data-endpoint')) || endpoints.json;
+        copyText('curl -s ' + ep, copyBtn);
+      });
+    }
+    show('json');
   }
-  show('json');
 
   document.querySelectorAll('[data-inline-toggle]').forEach(function(btn){
     btn.addEventListener('click', function(){
@@ -999,6 +1434,41 @@ function inspectorScript(): string {
       }
     });
   });
+
+  var navToggle = document.querySelector('[data-nav-toggle]');
+  var navBackdrop = document.querySelector('[data-nav-backdrop]');
+  var navDrawer = document.getElementById('site-nav-drawer');
+  function setNavOpen(open){
+    document.body.classList.toggle('nav-drawer-open', !!open);
+    if (navToggle) {
+      navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      var label = open
+        ? (navToggle.getAttribute('data-label-close') || 'Close menu')
+        : (navToggle.getAttribute('data-label-open') || 'Menu');
+      navToggle.setAttribute('aria-label', label);
+    }
+    if (navBackdrop) navBackdrop.hidden = !open;
+  }
+  if (navToggle) {
+    navToggle.setAttribute('data-label-open', navToggle.getAttribute('aria-label') || 'Menu');
+    navToggle.addEventListener('click', function(){
+      setNavOpen(!document.body.classList.contains('nav-drawer-open'));
+    });
+  }
+  if (navBackdrop) {
+    navBackdrop.addEventListener('click', function(){ setNavOpen(false); });
+  }
+  if (navDrawer) {
+    navDrawer.querySelectorAll('a').forEach(function(link){
+      link.addEventListener('click', function(){ setNavOpen(false); });
+    });
+  }
+  document.addEventListener('keydown', function(ev){
+    if (ev.key === 'Escape') setNavOpen(false);
+  });
+  window.addEventListener('resize', function(){
+    if (window.matchMedia('(min-width: 769px)').matches) setNavOpen(false);
+  });
 })();
 </script>`;
 }
@@ -1018,18 +1488,23 @@ function statePills(
   appUrl: string,
   slug: string,
   locale: Locale,
-  inline?: { jsonId: string; mdId: string }
+  inline?: { htmlId: string; jsonId: string; mdId: string }
 ): string {
   const html = wireHref(`/wire/${encodeURIComponent(slug)}`, locale);
   const json = `${appUrl.replace(/\/$/, '')}/wire/${encodeURIComponent(slug)}.json`;
   const md = `${appUrl.replace(/\/$/, '')}/wire/${encodeURIComponent(slug)}.md`;
-  const inlineBtn = inline
-    ? `<button type="button" data-inline-toggle="${escapeHtml(inline.jsonId)}" aria-expanded="false">.JSON</button>
-       <button type="button" data-inline-toggle="${escapeHtml(inline.mdId)}" aria-expanded="false">.MD</button>`
-    : `<a href="${escapeHtml(json)}">.JSON</a><a href="${escapeHtml(md)}">.MD</a>`;
+  if (inline) {
+    return `<div class="state-pills" aria-label="Three states">
+    <button type="button" data-inline-toggle="${escapeHtml(inline.htmlId)}" aria-expanded="false">HTML</button>
+    <button type="button" data-inline-toggle="${escapeHtml(inline.jsonId)}" aria-expanded="false">.JSON</button>
+    <button type="button" data-inline-toggle="${escapeHtml(inline.mdId)}" aria-expanded="false">.MD</button>
+    <a href="${escapeHtml(html)}" class="state-pill-open" title="Open HTML">↗</a>
+  </div>`;
+  }
   return `<div class="state-pills" aria-label="Three states">
     <a href="${escapeHtml(html)}">HTML</a>
-    ${inlineBtn}
+    <a href="${escapeHtml(json)}">.JSON</a>
+    <a href="${escapeHtml(md)}">.MD</a>
   </div>`;
 }
 
@@ -1064,14 +1539,41 @@ const ARCHITECTURE_FALLBACK: Record<
   },
 };
 
+export function renderTierFilterNav(
+  locale: Locale,
+  activeTier: WireSourceTier | null | undefined,
+  basePath = '/'
+): string {
+  const zh = locale === 'zh';
+  const q = (tier: string | null) => {
+    const path = basePath.split('?')[0] || '/';
+    if (!tier) return wireHref(path, locale);
+    const lang = locale === 'zh' ? 'lang=zh&' : '';
+    return `${path}?${lang}tier=${tier}`;
+  };
+  const allLabel = zh ? '全部层级' : 'All tiers';
+  const l1Label = zh ? '仅 L1' : 'L1 Only';
+  return `<nav class="tier-filter" aria-label="${escapeHtml(zh ? '信源层级' : 'Source tier')}">
+    <a href="${escapeHtml(q(null))}"${!activeTier ? ' aria-current="page"' : ''}>${escapeHtml(allLabel)}</a>
+    <a href="${escapeHtml(q('L1'))}"${activeTier === 'L1' ? ' aria-current="page"' : ''}>${escapeHtml(l1Label)}</a>
+  </nav>`;
+}
+
 export function renderHomePortal(input: {
   appUrl: string;
   articles: WireArticle[];
   locale: Locale;
   /** Full-corpus totals; falls back to summing the homepage article set. */
   observations?: { human: number; bot: number };
+  /** Pre-rendered SILICON ATTENTION RADAR widget HTML. */
+  attentionRadarHtml?: string;
+  /** Pre-rendered Subscribe to Signal card HTML. */
+  subscribeHtml?: string;
+  /** Active source-tier filter (e.g. L1 Only). */
+  activeTier?: WireSourceTier | null;
 }): string {
-  const { appUrl, articles, locale } = input;
+  const { appUrl, locale } = input;
+  const articles = filterArticlesByTier(input.articles, input.activeTier || null);
   const c = portalCopy(locale);
   const base = appUrl.replace(/\/$/, '');
   const { lead, liveFeed, deepDispatches, specs } = partitionHomeColumns(articles);
@@ -1110,10 +1612,12 @@ export function renderHomePortal(input: {
           ${takeaways.map((t) => `<li>${escapeHtml(t)}</li>`).join('\n')}
         </ul>`
       : '';
+    const leadBadge = renderTierBadge(resolveArticleTier(lead));
     heroEditorial = `
       <div class="hero-editorial">
         <p class="hero-eyebrow">
           <span class="tag">${escapeHtml(c.featured)} · ${escapeHtml(categoryLabel(view.category, locale))}</span>
+          ${leadBadge}
           <time datetime="${escapeHtml(view.datePublished)}">${escapeHtml(formatWireDate(view.datePublished, locale))}</time>
           <span class="fetch-badge">👁 ${view.observations.human} · ⚡ ${view.observations.bot}</span>
         </p>
@@ -1155,9 +1659,10 @@ export function renderHomePortal(input: {
     ? `<ol class="feed-list">${liveFeed
         .map((raw) => {
           const a = localizeWireArticle(raw, locale);
+          const badge = renderTierBadge(resolveArticleTier(raw));
           return `<li>
             <time datetime="${escapeHtml(a.datePublished)}">${escapeHtml(formatWireTime(a.datePublished))}</time>
-            <p class="cat">${escapeHtml(categoryLabel(a.category, locale))}</p>
+            <p class="cat">${escapeHtml(categoryLabel(a.category, locale))}${badge}</p>
             <a class="title" href="${escapeHtml(wireHref(`/wire/${a.slug}`, locale))}">${escapeHtml(
               cleanWireHeadline(a.headline)
             )}</a>
@@ -1171,20 +1676,23 @@ export function renderHomePortal(input: {
     ? deepDispatches
         .map((raw, i) => {
           const a = localizeWireArticle(raw, locale);
+          const htmlId = `preview-html-${i}`;
           const jsonId = `preview-json-${i}`;
           const mdId = `preview-md-${i}`;
           const payload = leadInspectorPayload(appUrl, raw, locale);
-          const md = `# ${cleanWireHeadline(a.headline)}\n\n${a.summary}`;
+          const headline = cleanWireHeadline(a.headline);
+          const md = `# ${headline}\n\n${a.summary}`;
+          const htmlPreview = `<article>\n  <h1>${headline}</h1>\n  <p class="summary">${a.summary}</p>\n</article>`;
+          const badge = renderTierBadge(resolveArticleTier(raw));
           return `<article class="deep-card">
-            <p class="cat">${escapeHtml(categoryLabel(a.category, locale))}</p>
-            <h2><a href="${escapeHtml(wireHref(`/wire/${a.slug}`, locale))}">${escapeHtml(
-              cleanWireHeadline(a.headline)
-            )}</a></h2>
+            <p class="cat">${escapeHtml(categoryLabel(a.category, locale))}${badge}</p>
+            <h2><a href="${escapeHtml(wireHref(`/wire/${a.slug}`, locale))}">${escapeHtml(headline)}</a></h2>
             <p class="meta"><time datetime="${escapeHtml(a.datePublished)}">${escapeHtml(
               formatWireDate(a.datePublished, locale)
             )}</time>${a.sourceName ? ` · ${escapeHtml(a.sourceName)}` : ''}</p>
             <p class="lede">${escapeHtml(a.summary)}</p>
-            ${statePills(appUrl, a.slug, locale, { jsonId, mdId })}
+            ${statePills(appUrl, a.slug, locale, { htmlId, jsonId, mdId })}
+            <pre class="inline-preview" id="${htmlId}" hidden>${escapeHtml(htmlPreview)}</pre>
             <pre class="inline-preview" id="${jsonId}" hidden>${syntaxHighlightJson(payload)}</pre>
             <pre class="inline-preview" id="${mdId}" hidden>${escapeHtml(md)}</pre>
             ${reqBarHtml(a.observations.human, a.observations.bot, locale)}
@@ -1233,17 +1741,17 @@ export function renderHomePortal(input: {
       ${heroTerminal}
     </section>
     <section class="matrix wrap" style="padding:0;max-width:var(--wire-wrap);border-left:1px solid var(--grid-line);border-right:1px solid var(--grid-line);">
-      <div class="matrix-col">
+      <div class="matrix-col matrix-col--feed">
         <div class="matrix-head"><span>${escapeHtml(c.liveFeed)}</span><span class="pulse">${escapeHtml(
           c.liveBadge
         )}</span></div>
         ${feedHtml}
       </div>
-      <div class="matrix-col">
+      <div class="matrix-col matrix-col--deep">
         <div class="matrix-head"><span>${escapeHtml(c.deep)}</span></div>
         ${deepHtml}
       </div>
-      <div class="matrix-col">
+      <div class="matrix-col matrix-col--rail">
         <div class="widget">
           <h3>${escapeHtml(c.radar)}</h3>
           <div class="radar-stats">
@@ -1256,14 +1764,17 @@ export function renderHomePortal(input: {
           </div>
           <p class="radar-note">${escapeHtml(c.radarNote)}</p>
         </div>
+        ${input.attentionRadarHtml || ''}
         ${renderStratumSeal(locale)}
+        ${input.subscribeHtml || ''}
         <div class="widget">
           <h3>${escapeHtml(c.specs)}</h3>
           <ul class="spec-list">${specsHtml}</ul>
         </div>
         <div class="widget">
           <h3>${escapeHtml(c.channels)}</h3>
-          <div class="topics" style="margin:0;border:0;">
+          ${renderTierFilterNav(locale, input.activeTier || null, '/')}
+          <div class="topics channels-chip-row">
             ${WIRE_CATEGORIES.map((cat) => {
               const label = locale === 'zh' ? cat.nameZh : cat.nameEn;
               return `<a href="${escapeHtml(wireHref(`/topic/${cat.slug}`, locale))}">${escapeHtml(label)}</a>`;
@@ -1271,8 +1782,7 @@ export function renderHomePortal(input: {
           </div>
         </div>
       </div>
-    </section>
-    ${inspectorScript()}`;
+    </section>`;
 }
 
 export { portalCopy };

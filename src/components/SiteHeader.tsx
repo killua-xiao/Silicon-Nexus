@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { cn } from '../lib/cn';
@@ -56,6 +56,33 @@ export function SiteHeader({
   const c = chromeCopy(locale);
   const active = chromeNavKeyFromPath(location.pathname);
   const channel = activeChannel || 'all';
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    document.body.classList.toggle('nav-drawer-open', drawerOpen);
+    return () => {
+      document.body.classList.remove('nav-drawer-open');
+    };
+  }, [drawerOpen]);
+
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') setDrawerOpen(false);
+    };
+    const onResize = () => {
+      if (window.matchMedia('(min-width: 769px)').matches) setDrawerOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
 
   if (variant === 'console') {
     return (
@@ -81,6 +108,7 @@ export function SiteHeader({
       key={key}
       href={localePath(href, locale)}
       aria-current={channel === key ? 'page' : undefined}
+      onClick={() => setDrawerOpen(false)}
     >
       {label}
     </a>
@@ -89,40 +117,74 @@ export function SiteHeader({
   return (
     <>
       <ProtocolTicker />
+      <button
+        type="button"
+        className="nav-backdrop"
+        data-nav-backdrop=""
+        hidden={!drawerOpen}
+        aria-label={c.closeMenu}
+        onClick={() => setDrawerOpen(false)}
+      />
       <header className="site-header">
         <div className="wrap">
           <BrandMark />
-          <nav className="channel-tabs" aria-label={c.channels}>
-            {tab('all', '/', c.all)}
-            {tab('wire', '/topic/ai', c.wireTab)}
-            {tab('platform', '/topic/platform', c.platformTab)}
-            {tab('observation', '/topic/observation', c.observationTab)}
-          </nav>
-          <nav className="primary" aria-label="Primary">
-            <a
-              className="nav-cta"
-              href={localePath('/connect', locale)}
-              aria-current={active === 'connect' ? 'page' : undefined}
+          <div className="header-tools">
+            <span className="header-switch-slot" id="slx-header-switch-slot" />
+            <button
+              type="button"
+              className="nav-menu-btn"
+              data-nav-toggle=""
+              aria-expanded={drawerOpen}
+              aria-controls="site-nav-drawer"
+              aria-label={drawerOpen ? c.closeMenu : c.menu}
+              onClick={() => setDrawerOpen((v) => !v)}
             >
-              {c.connect}
-            </a>
-            <a
-              className="nav-cta"
-              href={localePath('/console', locale)}
-              aria-current={active === 'console' ? 'page' : undefined}
-            >
-              {c.console}
-            </a>
-            <NavLink to={localePath('/feed', locale)} aria-current={active === 'feed' ? 'page' : undefined}>
-              {c.observation}
-            </NavLink>
-            <NavLink to={localePath('/about', locale)} aria-current={active === 'about' ? 'page' : undefined}>
-              {c.about}
-            </NavLink>
-            <button type="button" onClick={() => setLocale(c.langOtherCode)} aria-label={c.langOther}>
-              {c.langOther}
+              <span className="nav-menu-icon" aria-hidden="true" />
             </button>
-          </nav>
+          </div>
+          <div className="nav-collapse" id="site-nav-drawer">
+            <nav className="channel-tabs" aria-label={c.channels}>
+              {tab('all', '/', c.all)}
+              {tab('wire', '/topic/ai', c.wireTab)}
+              {tab('platform', '/topic/platform', c.platformTab)}
+              {tab('observation', '/topic/observation', c.observationTab)}
+            </nav>
+            <nav className="primary" aria-label="Primary">
+              <a
+                className="nav-cta"
+                href={localePath('/connect', locale)}
+                aria-current={active === 'connect' ? 'page' : undefined}
+                onClick={() => setDrawerOpen(false)}
+              >
+                {c.connect}
+              </a>
+              <a
+                className="nav-cta"
+                href={localePath('/console', locale)}
+                aria-current={active === 'console' ? 'page' : undefined}
+                onClick={() => setDrawerOpen(false)}
+              >
+                {c.console}
+              </a>
+              <NavLink
+                to={localePath('/about', locale)}
+                aria-current={active === 'about' ? 'page' : undefined}
+                onClick={() => setDrawerOpen(false)}
+              >
+                {c.about}
+              </NavLink>
+              <button
+                type="button"
+                onClick={() => {
+                  setLocale(c.langOtherCode);
+                  setDrawerOpen(false);
+                }}
+                aria-label={c.langOther}
+              >
+                {c.langOther}
+              </button>
+            </nav>
+          </div>
         </div>
       </header>
     </>

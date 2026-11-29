@@ -35,6 +35,8 @@ export type ChromeCopy = {
   archivalProtocol: string;
   archivalFooter: string;
   channels: string;
+  menu: string;
+  closeMenu: string;
 };
 
 export function chromeCopy(locale: Locale): ChromeCopy {
@@ -64,6 +66,8 @@ export function chromeCopy(locale: Locale): ChromeCopy {
       archivalProtocol: '归档协议',
       archivalFooter: '⏳ 归档协议 · 2050 层 ·',
       channels: '频道',
+      menu: '菜单',
+      closeMenu: '关闭菜单',
     };
   }
   return {
@@ -91,6 +95,8 @@ export function chromeCopy(locale: Locale): ChromeCopy {
     archivalProtocol: 'ARCHIVAL PROTOCOL',
     archivalFooter: '⏳ ARCHIVAL PROTOCOL · 2050 stratum ·',
     channels: 'Channels',
+    menu: 'Menu',
+    closeMenu: 'Close menu',
   };
 }
 
@@ -190,10 +196,11 @@ export const SITE_CHROME_CSS = `
   --wrap: ${WRAP_MAX_PX}px;
   --wrap-console: ${WRAP_CONSOLE};
 }
-.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 24px; }
-.wrap-console { max-width: var(--wrap-console); margin: 0 auto; padding: 0 16px; }
+html, body { overflow-x: clip; }
+.wrap { max-width: var(--wrap); margin-inline: auto; margin-top: 0; margin-bottom: 0; padding: 0 24px; }
+.wrap-console { max-width: var(--wrap-console); margin-inline: auto; padding: 0 16px; }
 .wire-public-shell { background: var(--carbon-paper); color: var(--ink); font-family: var(--font-body); }
-.wire-public-main { padding: 32px 24px 56px; }
+.wire-public-main { padding: 32px 24px 56px; max-width: var(--wrap); margin-inline: auto; }
 .protocol-ticker {
   height: 32px; background: var(--terminal-bg); color: var(--terminal-ink);
   font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em;
@@ -215,9 +222,9 @@ export const SITE_CHROME_CSS = `
   border-bottom: 1px solid var(--grid-line); position: sticky; top: 0; z-index: 40;
 }
 .site-header .wrap {
-  display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 64px; min-width: 0;
 }
-.brand { display: flex; align-items: baseline; gap: 10px; color: var(--ink); text-decoration: none; }
+.brand { display: flex; align-items: baseline; gap: 10px; color: var(--ink); text-decoration: none; min-width: 0; flex-shrink: 0; }
 .brand:hover { color: var(--ink); }
 .brand strong { font-family: var(--font-display); font-size: 1.05rem; letter-spacing: -0.03em; font-weight: 700; text-transform: uppercase; }
 .brand .badge, .brand span.badge {
@@ -225,10 +232,33 @@ export const SITE_CHROME_CSS = `
   color: var(--wire-blue); border: 1px solid color-mix(in srgb, var(--wire-blue) 35%, transparent);
   padding: 2px 6px;
 }
+.header-tools { display: none; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
+.header-switch-slot { display: inline-flex; align-items: center; min-height: 36px; }
+.nav-menu-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; min-height: 44px; min-width: 44px;
+  border: 1px solid var(--grid-line); background: var(--carbon-card); color: var(--ink);
+  cursor: pointer; padding: 0;
+}
+.nav-menu-btn:hover { border-color: var(--wire-blue); color: var(--wire-blue); }
+.nav-menu-icon {
+  display: block; width: 16px; height: 2px; background: currentColor; position: relative;
+}
+.nav-menu-icon::before, .nav-menu-icon::after {
+  content: ""; position: absolute; left: 0; width: 16px; height: 2px; background: currentColor;
+}
+.nav-menu-icon::before { top: -5px; }
+.nav-menu-icon::after { top: 5px; }
+.nav-backdrop {
+  display: none; position: fixed; inset: 0; z-index: 45;
+  background: rgba(11, 13, 16, 0.45); border: 0; padding: 0; cursor: pointer;
+}
+.nav-collapse { display: flex; align-items: center; gap: 12px; min-width: 0; }
 nav.channel-tabs { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--grid-line); background: var(--carbon-card); }
 nav.channel-tabs a {
   font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
   color: var(--ink-muted); padding: 8px 12px; border-right: 1px solid var(--grid-line); text-decoration: none;
+  white-space: nowrap;
 }
 nav.channel-tabs a:last-child { border-right: 0; }
 nav.channel-tabs a:hover, nav.channel-tabs a[aria-current="page"] { color: var(--wire-blue); background: color-mix(in srgb, var(--wire-blue) 6%, white); }
@@ -246,20 +276,65 @@ nav.primary a.nav-cta {
 nav.primary a.nav-cta:hover { border-color: var(--wire-blue); color: var(--wire-blue); }
 .site-footer { border-top: 1px solid var(--grid-line); padding: 28px 0 36px; color: var(--ink-muted); font-size: 13px; background: var(--carbon-card); }
 .site-footer p { margin: 0; }
-.site-footer nav { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 10px; }
 .site-footer a { color: var(--wire-blue); text-decoration: none; }
 .site-footer a:hover { color: var(--accent-bright); }
 .site-footer .mono { font-family: var(--font-mono); font-size: 11px; }
 .site-footer .footer-stratum { margin-top: 12px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; }
-@media (max-width: 1100px) {
-  .protocol-ticker .wrap { grid-template-columns: 1fr; gap: 2px; }
-  .protocol-ticker { height: auto; padding: 6px 0; }
-  .ticker-disco, .ticker-ratio { text-align: left; }
-  nav.channel-tabs { display: none; }
-}
-@media (max-width: 640px) {
-  .site-header .wrap { flex-wrap: wrap; height: auto; padding: 10px 16px; }
+@media (max-width: 1024px) {
+  .wrap { padding: 0 16px; }
+  .protocol-ticker {
+    height: 32px; padding: 0; overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .protocol-ticker::-webkit-scrollbar { display: none; height: 0; }
+  .protocol-ticker .wrap {
+    display: flex; flex-wrap: nowrap; align-items: center; gap: 16px;
+    width: max-content; min-width: 100%; height: 32px; padding: 0 16px;
+    grid-template-columns: none;
+  }
+  .ticker-live, .ticker-disco, .ticker-ratio { text-align: left; flex-shrink: 0; overflow: visible; text-overflow: clip; }
   .brand .badge, .brand span.badge { display: none; }
+  .site-header .wrap { gap: 10px; }
+  .nav-collapse {
+    flex: 1; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; justify-content: flex-end;
+  }
+  .nav-collapse::-webkit-scrollbar { display: none; }
+  nav.channel-tabs, nav.primary { flex-wrap: nowrap; flex-shrink: 0; }
+  nav.primary a, nav.primary button { padding: 6px 8px; }
+  nav.channel-tabs a { padding: 8px 10px; }
+}
+@media (max-width: 768px) {
+  .site-header { height: 56px; }
+  .site-header .wrap { height: 56px; padding: 0 12px; gap: 8px; flex-wrap: nowrap; }
+  .header-tools { display: inline-flex; }
+  .nav-collapse {
+    position: fixed; top: 0; right: 0; bottom: 0;
+    width: min(320px, 88vw); max-width: 100%;
+    flex: none; flex-direction: column; align-items: stretch; justify-content: flex-start;
+    gap: 16px; padding: 72px 16px 28px;
+    background: var(--carbon-card); border-left: 1px solid var(--grid-line);
+    box-shadow: -12px 0 32px rgba(11, 13, 16, 0.12);
+    transform: translateX(100%); transition: transform 200ms ease;
+    z-index: 50; overflow-x: hidden; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  body.nav-drawer-open .nav-collapse { transform: translateX(0); }
+  body.nav-drawer-open .nav-backdrop { display: block; }
+  body.nav-drawer-open { overflow: hidden; }
+  nav.channel-tabs, nav.primary {
+    flex-direction: column; flex-wrap: nowrap; align-items: stretch;
+    width: 100%; gap: 8px; border: 0; background: transparent;
+  }
+  nav.channel-tabs a, nav.primary a, nav.primary button {
+    border: 1px solid var(--grid-line); border-right: 1px solid var(--grid-line);
+    padding: 10px 12px; min-height: 44px; display: flex; align-items: center; margin: 0;
+  }
+  nav.primary a.nav-cta { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-collapse { transition: none; }
 }
 `.trim();
 
@@ -285,27 +360,33 @@ export function renderSiteHeaderHtml(input: {
         </div>
       </div>
     </div>
+    <button type="button" class="nav-backdrop" data-nav-backdrop hidden aria-label="${escapeHtml(c.closeMenu)}"></button>
     <header class="site-header">
       <div class="wrap">
         <a class="brand" href="${escapeHtml(input.pathHref('/'))}">
           <strong>${escapeHtml(c.product)}</strong>
           <span class="badge">${escapeHtml(c.builtFor)}</span>
         </a>
-        <nav class="primary" aria-label="Primary">
-          <a class="nav-cta" href="${escapeHtml(input.pathHref('/connect'))}"${
-            input.active === 'connect' ? ' aria-current="page"' : ''
-          }>${escapeHtml(c.connect)}</a>
-          <a class="nav-cta" href="${escapeHtml(input.pathHref('/console'))}"${
-            input.active === 'console' ? ' aria-current="page"' : ''
-          }>${escapeHtml(c.console)}</a>
-          <a href="${escapeHtml(input.pathHref('/feed'))}"${
-            input.active === 'feed' ? ' aria-current="page"' : ''
-          }>${escapeHtml(c.observation)}</a>
-          <a href="${escapeHtml(input.pathHref('/about'))}"${
-            input.active === 'about' ? ' aria-current="page"' : ''
-          }>${escapeHtml(c.about)}</a>
-          <a href="${escapeHtml(input.langHref)}">${escapeHtml(c.langOther)}</a>
-        </nav>
+        <div class="header-tools">
+          <span class="header-switch-slot" id="slx-header-switch-slot"></span>
+          <button type="button" class="nav-menu-btn" data-nav-toggle data-label-open="${escapeHtml(c.menu)}" data-label-close="${escapeHtml(c.closeMenu)}" aria-expanded="false" aria-controls="site-nav-drawer" aria-label="${escapeHtml(c.menu)}">
+            <span class="nav-menu-icon" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="nav-collapse" id="site-nav-drawer">
+          <nav class="primary" aria-label="Primary">
+            <a class="nav-cta" href="${escapeHtml(input.pathHref('/connect'))}"${
+              input.active === 'connect' ? ' aria-current="page"' : ''
+            }>${escapeHtml(c.connect)}</a>
+            <a class="nav-cta" href="${escapeHtml(input.pathHref('/console'))}"${
+              input.active === 'console' ? ' aria-current="page"' : ''
+            }>${escapeHtml(c.console)}</a>
+            <a href="${escapeHtml(input.pathHref('/about'))}"${
+              input.active === 'about' ? ' aria-current="page"' : ''
+            }>${escapeHtml(c.about)}</a>
+            <a href="${escapeHtml(input.langHref)}">${escapeHtml(c.langOther)}</a>
+          </nav>
+        </div>
       </div>
     </header>`;
 }
