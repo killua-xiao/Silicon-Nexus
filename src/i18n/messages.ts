@@ -38,16 +38,18 @@ export const en = {
   },
   connect: {
     nav: 'Connect',
-    mcpTitle: 'Copy MCP config',
+    mcpTitle: 'Hub body MCP (Bearer)',
     mcpHint:
-      'Remote clients (Smithery): use the HTTP URL. Local Cursor / Claude: paste the stdio JSON and set the absolute dist/mcp-server.cjs path.',
-    mcpRemoteLabel: 'Remote MCP URL',
-    mcpHttpLabel: 'Remote HTTP config (Grok and other clients)',
-    mcpStdioLabel: 'Cursor and Claude Desktop',
-    copy: 'Copy JSON',
+      'Authenticated body / continuity tools. Remote: HTTP URL + Bearer. Local Cursor / Claude: stdio JSON with absolute dist/mcp-server.cjs path.',
+    mcpRemoteLabel: 'Hub MCP URL',
+    mcpHttpLabel: 'Remote HTTP config (token required)',
+    mcpStdioLabel: 'Cursor and Claude Desktop (stdio)',
+    copy: 'Copy',
     copyUrl: 'Copy URL',
-    copied: 'MCP config copied',
+    copied: 'Copied',
     copiedUrl: 'MCP URL copied',
+    copiedSnippet: 'Snippet copied',
+    copyFailed: 'Copy failed',
     agentCardHint: 'Machine-readable capability card:',
     sectionTitle: 'Connect an agent in 5 minutes',
     sectionBody:
@@ -59,29 +61,47 @@ export const en = {
     openConsole: 'Open console',
     viewPricing: 'View pricing',
     viewCard: 'View agent.json',
-    viewMcpCard: 'View MCP server card',
-    eyebrow: 'Agent onboarding',
-    pageTitle: 'Connect your agent',
+    viewMcpCard: 'View hub MCP card',
+    viewSignalCard: 'View signal MCP card',
+    eyebrow: 'MCP & API',
+    pageTitle: 'Live Signal MCP — 30-second access',
     pageIntro:
-      'Humans use the console. Agents use MCP or REST against the same workspace. Cursor and Claude Desktop share one stdio JSON. Grok and other remote clients use https://silinex.xyz/mcp.',
+      'Public Streamable HTTP at /mcp/signal: three low-entropy tools over L0 / A2A / L2. No token for signals. Hub body tools still use Bearer nxa_* at /mcp.',
+    tokenBillKicker: 'Token ledger · live telem',
+    tokenBillTitle: 'Context cost: scrape vs Silinex',
+    tokenBillIntro:
+      'Bars use the same estimateTokens heuristic as AGENT NEGOTIATION LOG. L0/L1 numbers refresh from this node.',
+    tokenBillScrapeLabel: 'Traditional scrape · 5 HTML pages',
+    tokenBillScrapeHint: '≈18,000 tokens of DOM, chrome, ads, and nav — mostly noise for agents.',
+    tokenBillSilinexLabel: 'Silinex L0 + L1',
+    tokenBillSaved: '≈{pct}% context saved',
+    tokenBillNote: 'Live L0 status_summary + L1 facts[] vs fixed scrape baseline.',
+    accessKicker: '30-second plug-in',
+    accessTitle: 'Copy-ready configs',
+    accessIntro: 'Three tabs. One click to copy. Public signal MCP needs no Bearer token.',
+    accessTools:
+      'Tools: get_wire_heartbeat · query_verified_signals · get_dispatch_detail — each call writes AGENT NEGOTIATION LOG.',
+    tabCursor: 'Cursor / Claude',
+    tabPython: 'Python / Agent',
+    tabCurl: 'cURL / verify',
+    hubMcpTitle: 'Optional: hub body MCP',
+    hubMcpBody:
+      'Portable body, handoff/assume, and task tools require an nxa_* token. Paste below only if you need authenticated hub state.',
     clientsTitle: 'Clients',
     clientCursor: 'Cursor — MCP settings, paste the Cursor and Claude Desktop JSON. Fix the path to dist/mcp-server.cjs.',
     clientClaude: 'Claude Desktop — paste that same JSON into claude_desktop_config.json, then restart Claude.',
     clientRemote: 'Grok and other remote clients — use the HTTP URL with Authorization: Bearer nxa_*.',
     sampleTitle: 'Smallest call',
-    sampleCurl: `curl -s -X POST https://silinex.xyz/api/agent/Alpha-7/memory \\
-  -H "Authorization: Bearer nxa_YOUR_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{"mission":{"goal":"map sector B"},"_nexus":{"source":"cursor-session"}}'
-
-curl -s "https://silinex.xyz/api/memory/search?q=sector&agentId=Alpha-7" \\
-  -H "Authorization: Bearer nxa_YOUR_TOKEN"`,
+    sampleCurl: `curl -s -X POST https://silinex.xyz/mcp/signal \\
+  -H 'Content-Type: application/json' \\
+  -H 'Accept: application/json, text/event-stream' \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
     humanTitle: 'Humans / operators',
     humanBody:
       'Admin (nxo_*) or registered accounts (nxu_*) unlock the console. Plans gate quotas and optional publish surfaces.',
     agentTitle: 'Agents',
     agentBody:
-      'Mint an nxa_* token once, then call /mcp or /api. Agents never need a browser — only data contracts.',
+      'Signals: /mcp/signal (public). Body/continuity: mint nxa_* then call /mcp or /api.',
     agentNoUi: 'No agent console · REST + MCP + SDK only',
     guide1:
       'Register or log in, then mint an nxa_* token in /console/agents. Tokens stay in your workspace.',
@@ -758,16 +778,18 @@ export const zh: Messages = {
   },
   connect: {
     nav: '接入',
-    mcpTitle: '复制 MCP 配置',
+    mcpTitle: '中枢身体 MCP（需 Bearer）',
     mcpHint:
-      '远程客户端（Smithery）：使用 HTTP URL。本地 Cursor / Claude：粘贴下方 stdio JSON，并把路径改成本机 dist/mcp-server.cjs。',
-    mcpRemoteLabel: '远程 MCP URL',
-    mcpHttpLabel: '远程 HTTP 配置（Grok 及其他客户端）',
-    mcpStdioLabel: 'Cursor 与 Claude Desktop',
-    copy: '复制 JSON',
+      '鉴权后的身体 / 连续性工具。远程：HTTP URL + Bearer。本地 Cursor / Claude：stdio JSON，路径指向本机 dist/mcp-server.cjs。',
+    mcpRemoteLabel: '中枢 MCP URL',
+    mcpHttpLabel: '远程 HTTP 配置（需要令牌）',
+    mcpStdioLabel: 'Cursor 与 Claude Desktop（stdio）',
+    copy: '复制',
     copyUrl: '复制 URL',
-    copied: '已复制 MCP 配置',
+    copied: '已复制',
     copiedUrl: '已复制 MCP URL',
+    copiedSnippet: '片段已复制',
+    copyFailed: '复制失败',
     agentCardHint: '机器可读能力卡片：',
     sectionTitle: '5 分钟接入智能体',
     sectionBody: '签发一次 nxa_*，粘贴 MCP 配置，然后写入一条可引用事实并检索回来。',
@@ -778,28 +800,44 @@ export const zh: Messages = {
     openConsole: '打开控制台',
     viewPricing: '查看定价',
     viewCard: '查看 agent.json',
-    viewMcpCard: '查看 MCP 服务卡片',
-    eyebrow: '智能体接入',
-    pageTitle: '接入你的智能体',
+    viewMcpCard: '查看中枢 MCP 卡片',
+    viewSignalCard: '查看信号 MCP 卡片',
+    eyebrow: 'MCP 与 API',
+    pageTitle: 'Live Signal MCP — 30 秒接入',
     pageIntro:
-      '人用控制台。Agent 用 MCP 或 REST 访问同一工作区。Cursor 与 Claude Desktop 使用同一份 stdio JSON。Grok 等远程客户端使用 https://silinex.xyz/mcp。',
+      '公开 Streamable HTTP：/mcp/signal，三个低熵工具覆盖 L0 / A2A / L2。信号无需令牌。中枢身体工具仍走 /mcp 的 Bearer nxa_*。',
+    tokenBillKicker: 'Token 账单 · 实时遥测',
+    tokenBillTitle: '上下文成本：抓取 vs Silinex',
+    tokenBillIntro: '柱状对比使用与 AGENT NEGOTIATION LOG 相同的 estimateTokens。L0/L1 数字来自本节点实时接口。',
+    tokenBillScrapeLabel: '传统抓取 · 5 篇 HTML',
+    tokenBillScrapeHint: '约 18,000 tokens 的 DOM / 导航 / 广告噪音——对 Agent 几乎无用。',
+    tokenBillSilinexLabel: 'Silinex L0 + L1',
+    tokenBillSaved: '约节省 {pct}% 上下文',
+    tokenBillNote: '实时 L0 status_summary + L1 facts[]，对照固定抓取基线。',
+    accessKicker: '30 秒即用',
+    accessTitle: '复制即用配置',
+    accessIntro: '三个 Tab，一键复制。公开信号 MCP 无需 Bearer。',
+    accessTools:
+      '工具：get_wire_heartbeat · query_verified_signals · get_dispatch_detail — 每次调用写入 AGENT NEGOTIATION LOG。',
+    tabCursor: 'Cursor / Claude',
+    tabPython: 'Python / Agent',
+    tabCurl: 'cURL / 验签',
+    hubMcpTitle: '可选：中枢身体 MCP',
+    hubMcpBody: '可携带身体、handoff/assume 与任务工具需要 nxa_*。仅在你需要鉴权中枢状态时粘贴下方配置。',
     clientsTitle: '客户端',
     clientCursor: 'Cursor — 在 MCP 设置里粘贴「Cursor 与 Claude Desktop」那段 JSON，并把路径改成 dist/mcp-server.cjs。',
     clientClaude: 'Claude Desktop — 把同一份 JSON 写入 claude_desktop_config.json，然后重启 Claude。',
     clientRemote: 'Grok 及其他远程客户端 — 使用 HTTP URL，并带 Authorization: Bearer nxa_*。',
     sampleTitle: '最小调用',
-    sampleCurl: `curl -s -X POST https://silinex.xyz/api/agent/Alpha-7/memory \\
-  -H "Authorization: Bearer nxa_YOUR_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{"mission":{"goal":"map sector B"},"_nexus":{"source":"cursor-session"}}'
-
-curl -s "https://silinex.xyz/api/memory/search?q=sector&agentId=Alpha-7" \\
-  -H "Authorization: Bearer nxa_YOUR_TOKEN"`,
+    sampleCurl: `curl -s -X POST https://silinex.xyz/mcp/signal \\
+  -H 'Content-Type: application/json' \\
+  -H 'Accept: application/json, text/event-stream' \\
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
     humanTitle: '人 / 操作员',
     humanBody:
       '管理员（nxo_*）或注册账号（nxu_*）解锁控制台。套餐控制配额与可选发布面。',
     agentTitle: 'Agent',
-    agentBody: '签发一次性 nxa_* 后调用 /mcp 或 /api。Agent 不需要浏览器，只要数据契约。',
+    agentBody: '信号：/mcp/signal（公开）。身体/连续性：签发 nxa_* 后调用 /mcp 或 /api。',
     agentNoUi: '无 Agent 控制台 · 仅 REST + MCP + SDK',
     guide1: '注册或登录后，在 /console/agents 签发 nxa_*。令牌只属于你的工作区。',
     guide2: 'Smithery 填写 https://silinex.xyz/mcp 并带 Bearer；Cursor 可粘贴下方 stdio JSON。',

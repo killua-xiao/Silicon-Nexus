@@ -9,13 +9,14 @@
   if (global.__SLX_SILICON_ENGINE__) return;
   global.__SLX_SILICON_ENGINE__ = true;
 
-  var PROTOCOL_VER = 'SLX-NATIVE/2.6';
+  var PROTOCOL_VER = 'SLX-NATIVE/2.7';
   var SISTER_ARCHIVE = 'archive2050.xyz';
   var SISTER_URL = 'https://archive2050.xyz';
   var SCRAMBLE_CHARS = '0123456789ABCDEF<>[]{}/*-+=_~|;:SILINEX';
   var TRANSITION_MS = 580;
   var SCRAMBLE_MS = 550;
   var LOCALE_STORAGE = 'nexus_locale';
+  var AGENT_TELEMETRY_URL = '/api/agent/telemetry';
 
   var MESSAGES = {
     en: {
@@ -43,6 +44,11 @@
       noBlocks: 'NO_SEMANTIC_BLOCKS',
       noJsonLd: 'NO_JSON_LD',
       edge: 'EDGE',
+      agentLog: 'AGENT_NEGOTIATION · LIVE',
+      noAgentLog: 'NO_AGENT_VISITS',
+      sigOk: 'SIG_OK',
+      sigBad: 'SIG_FAIL',
+      unsigned: 'UNSIGNED',
     },
     zh: {
       switchToSilicon: '硅基视图',
@@ -69,6 +75,11 @@
       noBlocks: '无语义块',
       noJsonLd: '无 JSON-LD',
       edge: '边',
+      agentLog: '智能体协商 · 实时',
+      noAgentLog: '暂无 Agent 访问',
+      sigOk: '签名✓',
+      sigBad: '签名✗',
+      unsigned: '未签名',
     },
   };
 
@@ -77,6 +88,7 @@
     locale: 'en',
     transitioning: false,
     payload: null,
+    agentLog: null,
     scrambleRaf: 0,
     transitionRaf: 0,
   };
@@ -332,6 +344,58 @@
     };
   }
 
+  function renderAgentLog(items) {
+    var html =
+      '<div class="slx-section-label">' +
+      escapeHtml(t('agentLog')) +
+      '</div><ul class="slx-link-list slx-agent-log">';
+    if (!items || !items.length) {
+      html += '<li class="slx-empty">' + escapeHtml(t('noAgentLog')) + '</li>';
+    } else {
+      for (var i = 0; i < Math.min(5, items.length); i++) {
+        var row = items[i];
+        var lod = (row.lod || row.kind || '?').toString().toUpperCase();
+        var tok = row.tokens_est != null ? '≈' + row.tokens_est + ' tok' : '—';
+        var sig = t('unsigned');
+        if (row.signed) {
+          if (row.verified === true) sig = t('sigOk');
+          else if (row.verified === false) sig = t('sigBad');
+          else sig = 'SIGNED';
+        }
+        html +=
+          '<li><span class="slx-chip">' +
+          escapeHtml(lod) +
+          '</span><span class="slx-chip">' +
+          escapeHtml(tok) +
+          '</span><span class="slx-chip">' +
+          escapeHtml(sig) +
+          '</span><div style="color:var(--slx-muted);margin-top:4px;font-size:10px">' +
+          escapeHtml(String(row.path || '')) +
+          ' · ' +
+          escapeHtml(String(row.created_at || '').slice(0, 19)) +
+          '</div></li>';
+      }
+    }
+    html += '</ul>';
+    return html;
+  }
+
+  function fetchAgentTelemetry() {
+    return fetch(AGENT_TELEMETRY_URL, { credentials: 'same-origin' })
+      .then(function (res) {
+        if (!res.ok) throw new Error('telemetry ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        state.agentLog = (data && data.items) || [];
+        return state.agentLog;
+      })
+      .catch(function () {
+        state.agentLog = state.agentLog || [];
+        return state.agentLog;
+      });
+  }
+
   function renderTelemetry(payload) {
     var kv =
       '<dl class="slx-kv">' +
@@ -364,6 +428,8 @@
       '</dd>' +
       '</dl>';
 
+    var agentHtml = renderAgentLog(state.agentLog);
+
     var list =
       '<div class="slx-section-label">' +
       escapeHtml(t('linkGraph')) +
@@ -386,7 +452,7 @@
       }
     }
     list += '</ul>';
-    return kv + list;
+    return kv + agentHtml + list;
   }
 
   function renderSemantic(payload) {
@@ -589,15 +655,34 @@
   }
 
   function placeSwitcher(switcher) {
-    // Prefer protocol ticker DISCOVERY strip (flows with llms.txt / feed.json),
-    // never fixed-float over ratio or hero content.
-    var hosts = [
-      document.querySelector('.protocol-ticker .ticker-disco'),
-      document.querySelector('.protocol-ticker'),
-      document.querySelector('nav.channel-tabs'),
-      document.querySelector('.site-header nav.primary'),
-      document.querySelector('header.site-header nav'),
-    ];
+    // Phone: sticky header slot (Logo + switch + hamburger).
+    // Wider viewports: protocol ticker DISCOVERY strip with llms.txt / feed.json.
+    var narrow = false;
+    try {
+      narrow = window.matchMedia('(max-width: 768px)').matches;
+    } catch (_) {
+      narrow = false;
+    }
+    var headerSlot =
+      document.getElementById('slx-header-switch-slot') ||
+      document.querySelector('.header-switch-slot');
+    var hosts = narrow
+      ? [
+          headerSlot,
+          document.querySelector('.protocol-ticker .ticker-disco'),
+          document.querySelector('.protocol-ticker'),
+          document.querySelector('nav.channel-tabs'),
+          document.querySelector('.site-header nav.primary'),
+          document.querySelector('header.site-header nav'),
+        ]
+      : [
+          document.querySelector('.protocol-ticker .ticker-disco'),
+          document.querySelector('.protocol-ticker'),
+          document.querySelector('nav.channel-tabs'),
+          document.querySelector('.site-header nav.primary'),
+          document.querySelector('header.site-header nav'),
+          headerSlot,
+        ];
     for (var i = 0; i < hosts.length; i++) {
       var host = hosts[i];
       if (!host) continue;
@@ -616,6 +701,13 @@
       switcher.classList.toggle(
         'slx-switcher--ticker',
         !!(host.closest && host.closest('.protocol-ticker'))
+      );
+      switcher.classList.toggle(
+        'slx-switcher--header',
+        !!(
+          (host.classList && host.classList.contains('header-switch-slot')) ||
+          host.id === 'slx-header-switch-slot'
+        )
       );
       switcher.classList.remove('slx-switcher--fallback');
       var orphan = document.getElementById('slx-switcher-host');
@@ -670,6 +762,11 @@
     var payload = scanPage();
     state.payload = payload;
     fillPanels(payload);
+    fetchAgentTelemetry().then(function () {
+      if (state.mode === 'silicon' || state.transitioning) {
+        if (state.payload) fillPanels(state.payload);
+      }
+    });
 
     var meta = qs('[data-slx-vp-meta]', els.viewport);
     if (meta) {
@@ -829,6 +926,16 @@
         copyPayload();
       }
     });
+    try {
+      var mq = window.matchMedia('(max-width: 768px)');
+      var onMq = function () {
+        placeSwitcher(switcher);
+      };
+      if (mq.addEventListener) mq.addEventListener('change', onMq);
+      else if (mq.addListener) mq.addListener(onMq);
+    } catch (_) {
+      /* ignore */
+    }
   }
 
   function bindKeys() {

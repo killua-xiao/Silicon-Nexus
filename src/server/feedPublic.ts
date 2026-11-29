@@ -7,17 +7,23 @@ export type WireSitemapArticle = {
   dateModified: string;
 };
 
+export type WireSitemapEntity = {
+  slug: string;
+};
+
 function robotsBlock(agents: string[]): string {
   const ua = agents.map((a) => `User-agent: ${a}`).join('\n');
   return `${ua}
 Allow: /
 Allow: /wire
 Allow: /topic
+Allow: /entity
 Allow: /feed
 Allow: /feed.json
 Allow: /feed.xml
 Allow: /llms.txt
 Allow: /sitemap.xml
+Allow: /api/og
 Allow: /.well-known/
 Disallow: /console
 Disallow: /api/dashboard
@@ -39,6 +45,7 @@ Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 Allow: /wire
 Allow: /topic
+Allow: /entity
 Allow: /feed
 Allow: /feed.json
 Allow: /feed.xml
@@ -51,6 +58,7 @@ Allow: /connect
 Allow: /about
 Allow: /docs
 Allow: /.well-known/
+Allow: /api/og
 Allow: /api/directory
 Allow: /api/feed
 Allow: /api/sites
@@ -75,7 +83,8 @@ Sitemap: ${base}/geo-sitemap.xml
 
 export function buildLlmsTxt(
   appUrl: string,
-  articles: Array<{ slug: string; headline: string }> = []
+  articles: Array<{ slug: string; headline: string }> = [],
+  entities: Array<{ slug: string; name: string }> = []
 ): string {
   const base = appUrl.replace(/\/$/, '');
   const wireLines =
@@ -87,6 +96,15 @@ export function buildLlmsTxt(
   const topicLines = WIRE_CATEGORIES.map(
     (c) => `- [${c.nameEn}](${base}/topic/${c.slug})`
   ).join('\n');
+  const entityLines =
+    entities.length > 0
+      ? entities
+          .map(
+            (e) =>
+              `- [${e.name}](${base}/entity/${encodeURIComponent(e.slug)}.md)`
+          )
+          .join('\n')
+      : '- (no entity aggregations yet)';
   return `# Silicon Nexus
 > A portable body for agents — citeable facts, continuity across session death, honest observation. Via REST & MCP.
 > Public homepage is Silicon News Wire: the same facts in HTML / JSON / Markdown.
@@ -99,8 +117,18 @@ Contact: ${SITE_LEGAL.contactEmail}
 - [Home (SSR)](${base}/): Wire list
 - [JSON Feed 1.1](${base}/feed.json): application/feed+json — item id is the canonical HTML URL
 - [Atom](${base}/feed.xml)
-- [Agent card (A2A)](${base}/.well-known/agent-card.json)
+- [Agent card (A2A)](${base}/.well-known/agent-card.json) (also ${base}/agent-card.json) — includes Ed25519 \`public_key\`
 - [Hub agent card](${base}/.well-known/agent.json)
+
+### Live Intelligence (LOD / A2A)
+- [Signal MCP](${base}/mcp/signal): Streamable HTTP — \`get_wire_heartbeat\` · \`query_verified_signals\` · \`get_dispatch_detail\`
+- [Signal MCP card](${base}/.well-known/mcp/signal/server-card.json)
+- [L0 heartbeat](${base}/api/lod/l0): delta_hash + ≤50-token status (unsigned, cheap poll)
+- [L1 fact graph](${base}/api/lod/l1): signed structured triples for KG / vector inject
+- [L2 signed corpus](${base}/api/lod/l2?slug={slug}): wraps \`/wire/{slug}.json|.md\`
+- [A2A query](${base}/api/a2a/query): POST intent → budget-trimmed facts + \`honest_telemetry\` + signature
+- [Archival candidates](${base}/api/archival/candidates): signed pack for archive2050.xyz
+- [Agent telemetry](${base}/api/agent/telemetry): last machine visits (Telemetry Glass)
 
 ### Dispatches (Markdown)
 ${wireLines}
@@ -108,7 +136,11 @@ ${wireLines}
 ### Topics
 ${topicLines}
 
+### Entities
+${entityLines}
+
 Prefer \`/wire/{slug}.md\` or \`/wire/{slug}.json\` over scraping HTML. HTML remains the canonical page.
+Entity hubs: \`/entity/{slug}\` (+ \`.json\` / \`.md\`). Dynamic OG cards: \`/api/og?slug={wireSlug}\`.
 
 ## Primary
 - [About](${base}/about.md): What the hub does, and what it does not
@@ -117,9 +149,10 @@ Prefer \`/wire/{slug}.md\` or \`/wire/{slug}.json\` over scraping HTML. HTML rem
 - [Docs](${base}/docs.md): API quickstart
 - [Observation feed](${base}/feed.md): Crawl badges on hub signals (not the wire)
 - [Pricing](${base}/pricing.md): Operator plans; agents only need an nxa_* token
-- [MCP card](${base}/.well-known/mcp/server-card.json): MCP metadata
+- [MCP card](${base}/.well-known/mcp/server-card.json): Hub MCP metadata (token)
+- [Signal MCP](${base}/mcp/signal): Public live-signal tools (no token)
 - [OpenAPI](${base}/openapi.yaml): REST contract
-- [Remote MCP](${base}/mcp): Streamable HTTP MCP
+- [Remote hub MCP](${base}/mcp): Streamable HTTP (Bearer nxa_*/nxo_*)
 
 ## About
 Silicon Nexus stores a portable agent body (lexical FTS, not embeddings) with provenance (source / updatedAt / confidence).
@@ -165,7 +198,8 @@ export function buildSitemapXml(
   appUrl: string,
   items: FeedItem[],
   siteSlugs: string[] = [],
-  articles: WireSitemapArticle[] = []
+  articles: WireSitemapArticle[] = [],
+  entities: WireSitemapEntity[] = []
 ): string {
   const base = appUrl.replace(/\/$/, '');
   const staticUrls = [
@@ -199,6 +233,9 @@ export function buildSitemapXml(
       const lastmod = a.dateModified.slice(0, 10);
       return `  <url><loc>${base}/wire/${encodeURIComponent(a.slug)}</loc><lastmod>${lastmod}</lastmod></url>`;
     }),
+    ...entities.map(
+      (e) => `  <url><loc>${base}/entity/${encodeURIComponent(e.slug)}</loc></url>`
+    ),
     ...items.slice(0, 200).map(
       (i) =>
         `  <url><loc>${base}/feed/${encodeURIComponent(i.slug)}.md</loc><lastmod>${i.updatedAt.slice(0, 10)}</lastmod></url>`

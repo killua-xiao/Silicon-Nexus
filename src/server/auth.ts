@@ -103,13 +103,22 @@ export function resolveIdentity(token: string, operatorKey: string): NexusIdenti
 export function createAuthMiddleware(options: { openMode: boolean; operatorKey: string }) {
   return (req: Request, res: Response, next: NextFunction) => {
     const publicGet =
-      req.method === 'GET' &&
+      (req.method === 'GET' || req.method === 'HEAD') &&
       (req.path === '/directory' ||
         req.path === '/feed' ||
         req.path.startsWith('/feed/') ||
         req.path === '/sites' ||
         req.path.startsWith('/sites/') ||
-        req.path === '/plans');
+        req.path === '/plans' ||
+        // Dynamic Wire Open Graph cards (SVG).
+        req.path === '/og' ||
+        // Live Intelligence Agent — public machine surfaces.
+        req.path === '/lod/l0' ||
+        req.path === '/lod/l1' ||
+        req.path === '/lod/l2' ||
+        req.path.startsWith('/lod/') ||
+        req.path === '/archival/candidates' ||
+        req.path === '/agent/telemetry');
 
     const publicAuth =
       req.path === '/auth/status' ||
@@ -120,7 +129,11 @@ export function createAuthMiddleware(options: { openMode: boolean; operatorKey: 
       req.path === '/auth/reset' ||
       req.path === '/locale' ||
       req.path === '/plans' ||
-      req.path === '/billing/webhook';
+      req.path === '/billing/webhook' ||
+      // Low-friction Daily Silicon Brief signup (wire retention).
+      (req.method === 'POST' && req.path === '/signal-subscribe') ||
+      // A2A intent negotiation — unauthenticated for external agents.
+      (req.method === 'POST' && req.path === '/a2a/query');
 
     if (publicAuth || publicGet) {
       req.nexus = { role: 'anonymous' };

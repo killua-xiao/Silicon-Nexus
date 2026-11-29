@@ -36,7 +36,10 @@ async function main() {
   const deskByName = new Map(WIRE_FEED_SOURCES.map((s) => [s.name, s]));
   const candidates = listWireArticlesForModeration(300)
     .filter((a) => a.sourceUrl && a.sourceName && a.externalId)
-    .filter((a) => deskByName.get(a.sourceName || '')?.lang === 'en')
+    .filter((a) => {
+      const desk = deskByName.get(a.sourceName || '');
+      return (desk?.language || desk?.lang) === 'en';
+    })
     .filter((a) => needsChineseRetranslate(a.bodyMdZh || '', a.headlineZh || ''))
     .slice(0, limit);
 
@@ -102,6 +105,16 @@ async function main() {
         sourceUrl: article.sourceUrl,
         sourceName: desk.name,
         externalId: article.externalId,
+        tldr: briefs.tldrEn,
+        tldrZh: briefs.tldrZh,
+        briefBody: briefs.briefBodyEn,
+        briefBodyZh: briefs.briefBodyZh,
+        entities: briefs.entities,
+        signalType: briefs.signalType,
+        impactScore: briefs.impactScore,
+        keyMetrics: briefs.keyMetrics,
+        sourceTier: desk.tier,
+        corroboratingSources: article.corroboratingSources || [],
       });
       enriched += 1;
       console.log(

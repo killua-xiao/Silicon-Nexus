@@ -50,14 +50,27 @@ function fakeArticle(partial: Partial<WireArticle> & Pick<WireArticle, 'slug' | 
     sourceUrl: partial.sourceUrl ?? null,
     sourceName: partial.sourceName ?? null,
     externalId: partial.externalId ?? null,
+    tldr: partial.tldr || [],
+    tldrZh: partial.tldrZh || [],
+    briefBody: partial.briefBody || '',
+    briefBodyZh: partial.briefBodyZh || '',
+    entities: partial.entities || [],
+    signalType: partial.signalType || 'other',
+    impactScore: partial.impactScore ?? 0,
+    keyMetrics: partial.keyMetrics || [],
+    sourceTier: partial.sourceTier ?? null,
+    corroboratingSources: partial.corroboratingSources || [],
     createdAt: '',
     updatedAt: '',
-    observations: partial.observations || {
-      human: 0,
-      bot: 0,
-      crawlers: [],
-      note: WIRE_OBSERVATION_NOTE,
-    },
+    observations: partial.observations
+      ? { lastSeenAt: null, ...partial.observations }
+      : {
+          human: 0,
+          bot: 0,
+          crawlers: [],
+          lastSeenAt: null,
+          note: WIRE_OBSERVATION_NOTE,
+        },
   };
 }
 
@@ -117,7 +130,8 @@ describe('wire portal polish', () => {
       summary: 'Hero summary with enough substance for the lead slot.',
       category: 'ai',
       sourceName: 'Ars Technica',
-      datePublished: '2026-11-11T05:00:00+08:00',
+      datePublished: '2026-11-12T20:00:00+08:00',
+      impactScore: 9,
       observations: { human: 20, bot: 10, crawlers: [], note: WIRE_OBSERVATION_NOTE },
     });
     const deepSource = fakeArticle({
@@ -127,6 +141,7 @@ describe('wire portal polish', () => {
       category: 'ai',
       sourceName: 'OpenAI News',
       datePublished: '2026-11-13T04:00:00+08:00',
+      impactScore: 4,
       observations: { human: 4, bot: 2, crawlers: [], note: WIRE_OBSERVATION_NOTE },
     });
     const placeholder = fakeArticle({
@@ -159,6 +174,7 @@ describe('wire portal polish', () => {
 
   test('renderHomePortal shows hero summary, architecture specs, and collapsed previews', () => {
     const nowMs = Date.now();
+    const hoursAgo = (h: number) => new Date(nowMs - h * 3600000).toISOString();
     const daysAgo = (d: number) => new Date(nowMs - d * 86400000).toISOString();
     const articles = [
       fakeArticle({
@@ -179,7 +195,8 @@ describe('wire portal polish', () => {
         ],
         category: 'ai',
         sourceName: 'Ars Technica',
-        datePublished: daysAgo(2),
+        datePublished: hoursAgo(6),
+        impactScore: 9,
         observations: { human: 26, bot: 12, crawlers: [], note: WIRE_OBSERVATION_NOTE },
       }),
       fakeArticle({
@@ -188,7 +205,8 @@ describe('wire portal polish', () => {
         summary: 'According to public reporting via OpenAI News, Wave ships product improvements in 1–2 days.',
         category: 'ai',
         sourceName: 'OpenAI News',
-        datePublished: daysAgo(1),
+        datePublished: hoursAgo(20),
+        impactScore: 4,
       }),
       fakeArticle({
         slug: 'how-to-cite-a-wire-dispatch',
@@ -258,12 +276,13 @@ describe('wire portal polish', () => {
     );
   });
 
-  test('featured dispatch prefers highest signal within recency window', () => {
+  test('featured dispatch prefers highest impact within 48h window', () => {
     const nowMs = Date.parse('2026-11-10T12:00:00+08:00');
     const hotterOlder = fakeArticle({
       slug: 'hotter-older',
       headline: 'Hotter but slightly older',
-      datePublished: '2026-11-08T12:00:00+08:00',
+      datePublished: '2026-11-09T12:00:00+08:00',
+      impactScore: 8,
       observations: { human: 5, bot: 1, crawlers: [], note: WIRE_OBSERVATION_NOTE },
     });
     const fresherQuieter = fakeArticle({
@@ -273,6 +292,7 @@ describe('wire portal polish', () => {
       sourceName: 'IT之家',
       externalId: 'ithome:1',
       datePublished: '2026-11-09T22:00:00+08:00',
+      impactScore: 3,
       observations: { human: 1, bot: 0, crawlers: [], note: WIRE_OBSERVATION_NOTE },
     });
     const lead = pickFeaturedDispatch([fresherQuieter, hotterOlder], nowMs);

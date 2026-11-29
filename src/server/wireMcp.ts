@@ -87,6 +87,8 @@ export function buildWireMcpServerCard(appUrl: string) {
     related: {
       html: `${base}/`,
       llmsTxt: `${base}/llms.txt`,
+      signalMcp: `${base}/mcp/signal`,
+      signalServerCard: `${base}/.well-known/mcp/signal/server-card.json`,
       hubMcp: `${base}/mcp`,
       hubServerCard: `${base}/.well-known/mcp/server-card.json`,
     },

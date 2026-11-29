@@ -2,20 +2,27 @@ import crypto from 'crypto';
 import type Database from 'better-sqlite3';
 import { getDb } from './db.ts';
 import { DEFAULT_WORKSPACE_ID, MAX_LOGS } from './types.ts';
+import { articleMatchesEntitySlug } from './wireEntity.ts';
 import { SEED_ARTICLES, SEED_PUBLISHER } from './wireSeed.ts';
 import {
   WIRE_OBSERVATION_NOTE,
+  clampImpactScore,
   isWireCategorySlug,
+  normalizeWireSignalType,
+  normalizeWireSourceTier,
   type WireArticle,
   type WireArticleInput,
   type WireArticleStatus,
   type WireAudience,
   type WireAuthorType,
   type WireCategorySlug,
+  type WireCorroboratingSource,
   type WireCrawlerCount,
   type WireKeyFact,
   type WireObservations,
   type WirePublisher,
+  type WireSignalType,
+  type WireSourceTier,
 } from './wireTypes.ts';
 
 type PublisherRow = {
@@ -52,6 +59,16 @@ type ArticleRow = {
   source_url?: string | null;
   source_name?: string | null;
   external_id?: string | null;
+  tldr_json?: string | null;
+  tldr_zh_json?: string | null;
+  brief_body?: string | null;
+  brief_body_zh?: string | null;
+  entities_json?: string | null;
+  signal_type?: string | null;
+  impact_score?: number | null;
+  key_metrics_json?: string | null;
+  source_tier?: string | null;
+  corroborating_sources_json?: string | null;
   created_at: string;
   updated_at: string;
   rowid?: number;
@@ -101,10 +118,46 @@ function parseKeyFacts(raw: string | null | undefined): WireKeyFact[] {
   }
 }
 
+function parseStringList(raw: string | null | undefined): string[] {
+  try {
+    const parsed = JSON.parse(raw || '[]') as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((x) => String(x || '').trim()).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function parseCorroboratingSources(raw: string | null | undefined): WireCorroboratingSource[] {
+  try {
+    const parsed = JSON.parse(raw || '[]') as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const out: WireCorroboratingSource[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const row = item as Record<string, unknown>;
+      const name = String(row.name || '').trim();
+      const url = String(row.url || '').trim();
+      if (!name || !url) continue;
+      out.push({
+        name,
+        url,
+        tier: normalizeWireSourceTier(String(row.tier || '')),
+        observedAt: String(row.observedAt || row.observed_at || new Date().toISOString()),
+      });
+    }
+    return out.slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
 function mapArticle(row: ArticleRow, publisher: WirePublisher, observations: WireObservations): WireArticle {
   const category = isWireCategorySlug(row.category) ? row.category : 'wire';
   const status: WireArticleStatus = row.status === 'draft' ? 'draft' : 'published';
   const authorType: WireAuthorType = row.author_type === 'Person' ? 'Person' : 'Organization';
+  const tldr = parseStringList(row.tldr_json);
+  const tldrZh = parseStringList(row.tldr_zh_json);
   return {
     id: row.id,
     publisherId: row.publisher_id,
@@ -130,6 +183,16 @@ function mapArticle(row: ArticleRow, publisher: WirePublisher, observations: Wir
     sourceUrl: row.source_url || null,
     sourceName: row.source_name || null,
     externalId: row.external_id || null,
+    tldr,
+    tldrZh,
+    briefBody: row.brief_body || '',
+    briefBodyZh: row.brief_body_zh || '',
+    entities: parseStringList(row.entities_json),
+    signalType: normalizeWireSignalType(row.signal_type),
+    impactScore: clampImpactScore(row.impact_score ?? 0),
+    keyMetrics: parseStringList(row.key_metrics_json),
+    sourceTier: normalizeWireSourceTier(row.source_tier),
+    corroboratingSources: parseCorroboratingSources(row.corroborating_sources_json),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     observations,
@@ -244,6 +307,17 @@ export function listPublishedArticles(options?: {
         )
         .all(limit) as ArticleRow[]);
   return rows.map((row) => hydrate(db, row)).filter((a): a is WireArticle => !!a);
+}
+
+/** Published dispatches whose entities_json includes a label matching entitySlug. */
+export function listPublishedArticlesByEntity(
+  entitySlug: string,
+  options?: { limit?: number }
+): WireArticle[] {
+  const limit = Math.min(Math.max(options?.limit ?? 80, 1), 200);
+  // Scan a wider window then filter — entity tags are sparse JSON arrays.
+  const pool = listPublishedArticles({ limit: 200 });
+  return pool.filter((a) => articleMatchesEntitySlug(a, entitySlug)).slice(0, limit);
 }
 
 export function getPublishedArticleBySlug(slug: string): WireArticle | null {
@@ -389,7 +463,27 @@ function upsertPublisher(db: Database.Database, seed: typeof SEED_PUBLISHER): st
   return id;
 }
 
+function signalPacketValues(input: WireArticleInput) {
+  const signalType: WireSignalType = normalizeWireSignalType(input.signalType);
+  const sourceTier: WireSourceTier | null = normalizeWireSourceTier(
+    typeof input.sourceTier === 'string' ? input.sourceTier : input.sourceTier || ''
+  );
+  return {
+    tldrJson: JSON.stringify(input.tldr || []),
+    tldrZhJson: JSON.stringify(input.tldrZh || []),
+    briefBody: input.briefBody || '',
+    briefBodyZh: input.briefBodyZh || '',
+    entitiesJson: JSON.stringify(input.entities || []),
+    signalType,
+    impactScore: clampImpactScore(input.impactScore ?? 0),
+    keyMetricsJson: JSON.stringify(input.keyMetrics || []),
+    sourceTier,
+    corroboratingJson: JSON.stringify(input.corroboratingSources || []),
+  };
+}
+
 function articleValues(publisherId: string, input: WireArticleInput, id: string, now: string) {
+  const packet = signalPacketValues(input);
   return [
     id,
     publisherId,
@@ -414,6 +508,16 @@ function articleValues(publisherId: string, input: WireArticleInput, id: string,
     input.sourceUrl ?? null,
     input.sourceName ?? null,
     input.externalId ?? null,
+    packet.tldrJson,
+    packet.tldrZhJson,
+    packet.briefBody,
+    packet.briefBodyZh,
+    packet.entitiesJson,
+    packet.signalType,
+    packet.impactScore,
+    packet.keyMetricsJson,
+    packet.sourceTier,
+    packet.corroboratingJson,
     now,
     now,
   ] as const;
@@ -450,8 +554,12 @@ function insertArticleIfMissing(db: Database.Database, publisherId: string, inpu
        headline_zh, summary_zh, body_md_zh, key_facts_zh_json,
        category, author_name, author_type, author_url, status,
        date_published, date_modified, image_url, language,
-       source_url, source_name, external_id, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       source_url, source_name, external_id,
+       tldr_json, tldr_zh_json, brief_body, brief_body_zh,
+       entities_json, signal_type, impact_score, key_metrics_json,
+       source_tier, corroborating_sources_json,
+       created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(...articleValues(publisherId, input, id, now));
 }
 
@@ -515,13 +623,18 @@ export function upsertWireArticle(input: WireArticleInput): { ok: true; id: stri
       ? existing.key_facts_zh_json || '[]'
       : JSON.stringify(input.keyFactsZh || []);
 
+    const packet = signalPacketValues(input);
     db.prepare(
       `UPDATE articles SET
          headline = ?, summary = ?, body_md = ?, key_facts_json = ?,
          headline_zh = ?, summary_zh = ?, body_md_zh = ?, key_facts_zh_json = ?,
          category = ?, author_name = ?, author_type = ?, author_url = ?, status = ?,
          date_published = ?, date_modified = ?, image_url = ?, language = ?,
-         source_url = ?, source_name = ?, external_id = ?, updated_at = ?
+         source_url = ?, source_name = ?, external_id = ?,
+         tldr_json = ?, tldr_zh_json = ?, brief_body = ?, brief_body_zh = ?,
+         entities_json = ?, signal_type = ?, impact_score = ?, key_metrics_json = ?,
+         source_tier = ?, corroborating_sources_json = ?,
+         updated_at = ?
        WHERE id = ?`
     ).run(
       input.headline,
@@ -544,6 +657,16 @@ export function upsertWireArticle(input: WireArticleInput): { ok: true; id: stri
       input.sourceUrl ?? null,
       input.sourceName ?? null,
       input.externalId ?? null,
+      packet.tldrJson,
+      packet.tldrZhJson,
+      packet.briefBody,
+      packet.briefBodyZh,
+      packet.entitiesJson,
+      packet.signalType,
+      packet.impactScore,
+      packet.keyMetricsJson,
+      packet.sourceTier,
+      packet.corroboratingJson,
       now,
       existing.id
     );
@@ -557,10 +680,38 @@ export function upsertWireArticle(input: WireArticleInput): { ok: true; id: stri
        headline_zh, summary_zh, body_md_zh, key_facts_zh_json,
        category, author_name, author_type, author_url, status,
        date_published, date_modified, image_url, language,
-       source_url, source_name, external_id, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       source_url, source_name, external_id,
+       tldr_json, tldr_zh_json, brief_body, brief_body_zh,
+       entities_json, signal_type, impact_score, key_metrics_json,
+       source_tier, corroborating_sources_json,
+       created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(...articleValues(publisherId, input, id, now));
   return { ok: true, id, created: true };
+}
+
+/** Append a corroborating desk to an existing article (event cluster). */
+export function appendCorroboratingSource(
+  articleId: string,
+  source: WireCorroboratingSource
+): boolean {
+  const db = getDb();
+  const row = db
+    .prepare(`SELECT corroborating_sources_json FROM articles WHERE id = ?`)
+    .get(articleId) as { corroborating_sources_json?: string } | undefined;
+  if (!row) return false;
+  const existing = parseCorroboratingSources(row.corroborating_sources_json);
+  const key = `${source.name.toLowerCase()}|${source.url.toLowerCase()}`;
+  if (existing.some((s) => `${s.name.toLowerCase()}|${s.url.toLowerCase()}` === key)) {
+    return true; // already present — treat as success (no duplicate write)
+  }
+  const next = [...existing, source].slice(0, 12);
+  const info = db
+    .prepare(
+      `UPDATE articles SET corroborating_sources_json = ?, updated_at = ? WHERE id = ?`
+    )
+    .run(JSON.stringify(next), new Date().toISOString(), articleId);
+  return info.changes > 0;
 }
 
 /** Unpublish (soft) — keeps row for audit but drops from public wire. */

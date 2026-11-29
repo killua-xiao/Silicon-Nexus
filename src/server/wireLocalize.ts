@@ -123,10 +123,11 @@ export function localizeWireArticle(article: WireArticle, locale: Locale): Local
         '',
         stub.summary,
         '',
-        '## Source & notice',
+        '---',
         '',
-        `This English surface keeps machine-readable metadata only while the paraphrased Chinese brief is served on \`?lang=zh\`.`,
-        article.sourceUrl ? `\nRead the original: [${deskLinkLabel(article)}](${article.sourceUrl})` : '',
+        article.sourceUrl
+          ? `Source desk: **${englishDeskName(article.sourceName)}** · [origin link](${article.sourceUrl})`
+          : `Source desk: **${englishDeskName(article.sourceName)}**`,
       ].join('\n');
     keyFacts = sanitizeEnglishFacts(pickFacts(article.keyFacts, article.keyFactsZh), stub.facts);
   }
@@ -164,10 +165,4 @@ export function localizeWireArticle(article: WireArticle, locale: Locale): Local
     summaryEn: article.summary,
     summaryZh: article.summaryZh,
   };
-}
-
-function deskLinkLabel(article: WireArticle): string {
-  if (article.headlineZh) return article.headlineZh;
-  if (article.sourceName) return article.sourceName;
-  return 'original report';
 }

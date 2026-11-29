@@ -29,6 +29,8 @@ import { logJson } from './src/server/log.ts';
 import { buildA2AAgentCard, buildAgentCard } from './src/server/agentCard.ts';
 import { buildMcpServerCard } from './src/server/mcpCard.ts';
 import { createMcpHttpRouter } from './src/server/mcpHttp.ts';
+import { buildSignalMcpServerCard } from './src/server/signalMcp.ts';
+import { createSignalMcpHttpRouter } from './src/server/signalMcpHttp.ts';
 import { buildWireMcpServerCard } from './src/server/wireMcp.ts';
 import { createWireMcpHttpRouter } from './src/server/wireMcpHttp.ts';
 import {
@@ -38,7 +40,9 @@ import {
   buildRobotsTxt,
   buildSitemapXml,
 } from './src/server/feedPublic.ts';
+import { buildEntityIndex } from './src/server/wireEntity.ts';
 import { registerWireRoutes } from './src/server/wireRoutes.ts';
+import { registerLiveIntelRoutes } from './src/server/liveIntelRoutes.ts';
 import { listPublishedArticles } from './src/server/wireStore.ts';
 import { buildWireAtomFeed, buildWireJsonFeed } from './src/server/wirePublic.ts';
 import { buildSiteFeedJson, buildSiteLlmsTxt } from './src/server/geoPublic.ts';
@@ -49,6 +53,9 @@ import { registerHubPageRoutes } from './src/server/hubPageRoutes.ts';
 import { matchSiteHubSlug, siteHubMeta } from './src/lib/hubPageMeta.ts';
 import { rewriteSpaHtml } from './src/server/spaHtml.ts';
 import { isSpaCatchAllExcluded } from './src/server/spaSurfaces.ts';
+import { getAgentTrustIdentity } from './src/server/agentTrust.ts';
+import { ensureAgentAccessLogSchema } from './src/server/agentAccessLog.ts';
+import { machineAgentHeadersMiddleware } from './src/server/machineHeaders.ts';
 
 const DEFAULT_PUBLIC_URL = 'https://silinex.xyz';
 
@@ -87,6 +94,8 @@ async function startServer() {
     helmet({
       contentSecurityPolicy: false,
       crossOriginEmbedderPolicy: false,
+      // Baidu Tongji rejects sites with Referrer-Policy: no-referrer (helmet default).
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     })
   );
   app.use(
@@ -95,6 +104,9 @@ async function startServer() {
       credentials: true,
     })
   );
+  // Machine surfaces: ACAO *, charset Content-Type, tiered Cache-Control, X-Silicon-Node, X-Token-Estimate.
+  // Runs after cors() so agent routes can force Access-Control-Allow-Origin: * (no credentials).
+  app.use(machineAgentHeadersMiddleware({ nodeHost: 'silinex.xyz' }));
   app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), (req, res) => {
     void handleStripeWebhook(req, res);
   });
@@ -126,6 +138,13 @@ async function startServer() {
     res.redirect(301, '/openapi.yaml');
   });
 
+  try {
+    ensureAgentAccessLogSchema();
+    getAgentTrustIdentity();
+  } catch (err) {
+    logJson('warn', 'Live intel trust bootstrap deferred', { error: String(err) });
+  }
+
   const agentCard = buildAgentCard(appUrl);
   const a2aCard = buildA2AAgentCard(appUrl);
   const mcpCard = buildMcpServerCard(appUrl);
@@ -133,6 +152,10 @@ async function startServer() {
     res.type('application/json').json(agentCard);
   });
   app.get('/.well-known/agent-card.json', (_req, res) => {
+    res.type('application/json').json(a2aCard);
+  });
+  // Alias requested by external agents that probe /agent-card.json
+  app.get('/agent-card.json', (_req, res) => {
     res.type('application/json').json(a2aCard);
   });
   app.get('/agent.json', (_req, res) => {
@@ -145,31 +168,51 @@ async function startServer() {
   app.get('/.well-known/mcp/wire/server-card.json', (_req, res) => {
     res.type('application/json').json(wireMcpCard);
   });
+  const signalMcpCard = buildSignalMcpServerCard(appUrl);
+  app.get('/.well-known/mcp/signal/server-card.json', (_req, res) => {
+    res.type('application/json').json(signalMcpCard);
+  });
 
   app.get('/robots.txt', (_req, res) => {
     res.type('text/plain').send(buildRobotsTxt(appUrl));
   });
   app.get('/llms.txt', (_req, res) => {
     const articles = listPublishedArticles({ limit: 200 });
+    const entities = buildEntityIndex(articles, 60);
     res
       .type('text/plain; charset=utf-8')
-      .send(buildLlmsTxt(appUrl, articles.map((a) => ({ slug: a.slug, headline: a.headline }))));
+      .send(
+        buildLlmsTxt(
+          appUrl,
+          articles.map((a) => ({ slug: a.slug, headline: a.headline })),
+          entities.map((e) => ({ slug: e.slug, name: e.name }))
+        )
+      );
   });
   app.get('/.well-known/llms.txt', (_req, res) => {
     const articles = listPublishedArticles({ limit: 200 });
+    const entities = buildEntityIndex(articles, 60);
     res
       .type('text/plain; charset=utf-8')
-      .send(buildLlmsTxt(appUrl, articles.map((a) => ({ slug: a.slug, headline: a.headline }))));
+      .send(
+        buildLlmsTxt(
+          appUrl,
+          articles.map((a) => ({ slug: a.slug, headline: a.headline })),
+          entities.map((e) => ({ slug: e.slug, name: e.name }))
+        )
+      );
   });
   app.get('/sitemap.xml', (_req, res) => {
     const sites = listSites();
     const articles = listPublishedArticles({ limit: 200 });
+    const entities = buildEntityIndex(articles, 80);
     res.type('application/xml').send(
       buildSitemapXml(
         appUrl,
         listFeedItems({ limit: 200 }),
         sites.map((s) => s.slug),
-        articles.map((a) => ({ slug: a.slug, dateModified: a.dateModified }))
+        articles.map((a) => ({ slug: a.slug, dateModified: a.dateModified })),
+        entities.map((e) => ({ slug: e.slug }))
       )
     );
   });
@@ -270,6 +313,19 @@ async function startServer() {
     createWireMcpHttpRouter({ appUrl })
   );
 
+  // Public Live Signal MCP — L0 / A2A / L2. Unauthenticated. Mount before /mcp.
+  app.use(
+    '/mcp/signal',
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: 180,
+      message: 'Too many Signal MCP requests from this IP, please try again later.',
+      standardHeaders: true,
+      legacyHeaders: false,
+    }),
+    createSignalMcpHttpRouter({ appUrl })
+  );
+
   // Token-gated hub MCP (body/memory/tasks). Not the public directory endpoint.
   // Call the local API loopback so tools never round-trip through the public edge.
   // Stays Bearer-gated. Do not flip openMode to expose hub tools.
@@ -312,13 +368,20 @@ async function startServer() {
         req.path === '/sites' ||
         req.path.startsWith('/sites/') ||
         req.path === '/plans' ||
+        req.path === '/og' ||
         req.path === '/auth/register' ||
-        req.path === '/auth/login',
+        req.path === '/auth/login' ||
+        req.path.startsWith('/lod/') ||
+        req.path === '/a2a/query' ||
+        req.path === '/archival/candidates' ||
+        req.path === '/agent/telemetry',
       validate: { keyGeneratorIpFallback: false },
     })
   );
 
   app.use('/api', createAuthMiddleware({ openMode, operatorKey }));
+  // Public Live Intelligence surfaces (LOD / A2A / archival) — before gated API router.
+  registerLiveIntelRoutes(app, appUrl);
   app.use('/api', createApiRouter({ openMode }));
   app.use(apiErrorHandler);
 

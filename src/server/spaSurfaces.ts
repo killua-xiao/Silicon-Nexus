@@ -6,6 +6,7 @@ export function isSpaCatchAllExcluded(path: string): boolean {
     path === '/' ||
     path.startsWith('/wire') ||
     path.startsWith('/topic') ||
+    path.startsWith('/entity') ||
     path.startsWith('/api') ||
     path === '/health' ||
     path === '/ready' ||
@@ -14,9 +15,11 @@ export function isSpaCatchAllExcluded(path: string): boolean {
     path === '/agent.json' ||
     path === '/.well-known/agent.json' ||
     path === '/.well-known/agent-card.json' ||
+    path === '/agent-card.json' ||
     path === '/.well-known/llms.txt' ||
     path === '/.well-known/mcp/server-card.json' ||
     path === '/.well-known/mcp/wire/server-card.json' ||
+    path === '/.well-known/mcp/signal/server-card.json' ||
     path === '/.well-known/openapi.json' ||
     path === '/.well-known/openapi.yaml' ||
     path === '/robots.txt' ||

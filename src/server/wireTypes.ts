@@ -62,6 +62,53 @@ export type WireAuthorType = 'Organization' | 'Person';
 export type WireAudience = 'human' | 'bot';
 export type WireSourceLang = 'en' | 'zh';
 
+/** Source desk tier — L1 primary / L2 desk / L3 pulse. */
+export const WIRE_SOURCE_TIERS = ['L1', 'L2', 'L3'] as const;
+export type WireSourceTier = (typeof WIRE_SOURCE_TIERS)[number];
+
+export function isWireSourceTier(value: string): value is WireSourceTier {
+  return (WIRE_SOURCE_TIERS as readonly string[]).includes(value);
+}
+
+export function normalizeWireSourceTier(value: string | null | undefined): WireSourceTier | null {
+  const v = (value || '').trim().toUpperCase();
+  return isWireSourceTier(v) ? v : null;
+}
+
+export type WireCorroboratingSource = {
+  name: string;
+  url: string;
+  tier?: WireSourceTier | null;
+  observedAt: string;
+};
+
+/** Machine-readable signal taxonomy for Wire briefs. */
+export const WIRE_SIGNAL_TYPES = [
+  'release',
+  'research',
+  'hardware',
+  'safety',
+  'policy',
+  'business',
+  'other',
+] as const;
+
+export type WireSignalType = (typeof WIRE_SIGNAL_TYPES)[number];
+
+export function isWireSignalType(value: string): value is WireSignalType {
+  return (WIRE_SIGNAL_TYPES as readonly string[]).includes(value);
+}
+
+export function normalizeWireSignalType(value: string | null | undefined): WireSignalType {
+  const v = (value || '').trim().toLowerCase();
+  return isWireSignalType(v) ? v : 'other';
+}
+
+export function clampImpactScore(value: number | null | undefined): number {
+  if (value == null || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(10, Math.round(value)));
+}
+
 export interface WirePublisher {
   id: string;
   slug: string;
@@ -119,6 +166,19 @@ export interface WireArticle {
   sourceUrl: string | null;
   sourceName: string | null;
   externalId: string | null;
+  /** Signal packet — empty/0 means legacy row; callers should fallback. */
+  tldr: string[];
+  tldrZh: string[];
+  briefBody: string;
+  briefBodyZh: string;
+  entities: string[];
+  signalType: WireSignalType;
+  impactScore: number;
+  keyMetrics: string[];
+  /** Desk tier from ingest config; null for hub seeds / legacy. */
+  sourceTier: WireSourceTier | null;
+  /** Other desks covering the same event cluster. */
+  corroboratingSources: WireCorroboratingSource[];
   createdAt: string;
   updatedAt: string;
   observations: WireObservations;
@@ -146,6 +206,16 @@ export interface WireArticleInput {
   sourceUrl?: string | null;
   sourceName?: string | null;
   externalId?: string | null;
+  tldr?: string[];
+  tldrZh?: string[];
+  briefBody?: string;
+  briefBodyZh?: string;
+  entities?: string[];
+  signalType?: WireSignalType | string;
+  impactScore?: number;
+  keyMetrics?: string[];
+  sourceTier?: WireSourceTier | string | null;
+  corroboratingSources?: WireCorroboratingSource[];
 }
 
 export const WIRE_OBSERVATION_NOTE =
