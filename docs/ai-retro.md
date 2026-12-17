@@ -47,7 +47,8 @@
 ### 遗留待办
 
 - [ ] GitHub 分支保护 + required checks（需管理员）。
-- [ ] 推送分支并开 PR（服务器可 SSH push，但 `gh` 未登录无法自动开 PR）。
+- [x] 推送分支 `docs/ai-playbook-stage0-2` 到 `origin`（2026-12-17，commits `9199cdd`、`9ce7ba1`）。
+- [ ] 开 PR：服务器 `gh` 未登录无法自动创建，可访问 https://github.com/killua-xiao/Silicon-Nexus/pull/new/docs/ai-playbook-stage0-2 或 `compare/main...docs/ai-playbook-stage0-2`。
 - [ ] `docs/AUDIT_REPORT.md`、`docs/openapi.yaml`、README 版本号/License 漂移（见 `docs/known-debt.md`，单独立项）。
 - [ ] `LandingPage.tsx`、`LanguageSwitcher.tsx` 死代码确认后删除。
 - [ ] 工作区既有 67 项未提交改动分批提交/开 PR（最大流程风险）。
