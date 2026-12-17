@@ -1,0 +1,17 @@
+---
+description: 遗留模块（tasks / sites-GEO / directory / feed）只修 bug，不重构不扩展
+globs: src/server/geoPull.ts,src/server/geoPublic.ts,src/server/hubWorker.ts,src/server/siteContentMirrors.ts,src/server/feedPublic.ts,src/server/wireSeed.ts,scripts/geo-*.ts,scripts/feed-daily.ts,scripts/hub-worker.ts,scripts/fail-abandoned-tasks.ts,src/pages/DirectoryPage.tsx,src/pages/SiteHubPage.tsx,src/pages/ConsoleSitesPage.tsx,src/pages/FeedPage.tsx,src/pages/ConsoleFeedPage.tsx
+alwaysApply: false
+---
+
+# Legacy 模块保护
+
+本区域属于 Legacy 能力（任务队列、GEO 发布面、公开名录、公开信号 feed），产品门面已转向 Agent body / Continuity / Observation / Silicon News Wire。
+
+1. 只允许修明确 bug 或任务明确要求的小改动。
+2. 禁止重构、禁止迁移到新抽象、禁止顺手"优化"。
+3. 禁止删除路由、表、页面或测试；它们仍在线可用。
+4. 任务若必须做结构性改动，先停下向人类确认，并说明影响面。
+5. 不得改动 `src/server/db.ts` 中与 Legacy 相关的既有表结构（只可追加）。
+
+依据：`README.md`、`docs/ARCHITECTURE.md`、`docs/sensitive-paths.md` §4、`docs/known-debt.md` §5。

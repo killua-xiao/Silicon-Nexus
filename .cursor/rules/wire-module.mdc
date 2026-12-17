@@ -1,0 +1,16 @@
+---
+description: Silicon News Wire 模块（SSR 门户 + 采集 + 翻译 + 公开 MCP）改动规则
+globs: src/server/wire*.ts,src/server/translate.ts,src/server/siteAnalytics.ts,src/server/crawlDetect.ts,scripts/wire-*.ts,public/silicon-view-engine.*,tests/wire-*.test.ts,tests/news-wire.test.ts,tests/translate.test.ts
+alwaysApply: false
+---
+
+# Silicon News Wire 模块规则
+
+1. **双端一致**：Wire 页面由 `wirePublic.ts` + `wirePortalUi.ts` 服务端渲染，样式/脚本来自 `public/silicon-view-engine.*` 与 `siteChrome.ts`。改 chrome 或 CSS token 必须同时核对 SSR 与 SPA（跑 `tests/site-chrome.test.ts`）。
+2. **安全门禁不可放宽**：`wireSafety.ts`（来源白名单、拒绝政治/敏感）、`wireTopicGate.ts`（话题白/黑名单）、`wireSanitize.ts`（清洗）只允许收紧或修复漏洞，不允许为"多抓几条"放宽；改后必跑 `tests/wire-safety.test.ts`、`tests/wire-topic-gate.test.ts`、`tests/wire-brief.test.ts`。
+3. **诚实标注**：爬虫观测（`article_observations` / `crawl_hits`）只表示"被某爬虫抓取过"，不得表述为"已收录/保证索引"。
+4. **翻译降级链**：`translate.ts` 串联 DeepSeek → Gemini → LibreTranslate → OpenAI → Bing → MyMemory；不要在循环里加重试风暴，不要打印密钥；配额敏感（MyMemory 免费额度、Gemini 网关），`WIRE_INGEST_LIMIT` 默认保持保守。
+5. **渲染性能**：`wirePortalUi.ts`、`wirePublic.ts` 已超千行，改动保持局部；禁止引入前端框架到 SSR 字符串模板中。
+6. **公开 MCP**：`/mcp/wire` 与 `/mcp/signal` 无鉴权，只读；工具签名（`WIRE_MCP_TOOLS`、`SIGNAL_MCP_TOOLS`）与 server card 是公开契约，改动需先确认并同步 `machinePaths.ts` / `spaSurfaces.ts` / `docs/openapi.yaml`。
+7. **测试**：Wire 改动至少跑 `tests/wire-*.test.ts` 全部 + `tests/news-wire.test.ts` + `tests/discovery-surfaces.test.ts`；不得弱化断言。
+8. 已知既有失败（不要顺手修）：`news-wire.test.ts:312` JSON-LD image 断言、`tsc` 在 `wireIngest.ts:1249` / `wireRoutes.ts:98` 的类型错误——详见 `docs/ai-baseline.md` §2。

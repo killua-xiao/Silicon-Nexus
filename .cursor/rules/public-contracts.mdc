@@ -1,0 +1,18 @@
+---
+description: 公共契约与机器发现面（禁止擅自修改，改动需人工确认）
+globs: server.ts,src/server/auth.ts,src/server/crypto.ts,src/server/agentTrust.ts,src/server/types.ts,src/server/wireTypes.ts,src/server/schemas.ts,src/server/store/types.ts,src/server/db.ts,src/server/machinePaths.ts,src/server/spaSurfaces.ts,src/server/machineHeaders.ts,src/server/agentCard.ts,src/server/mcpCard.ts,src/server/mcpTools.ts,src/server/mcpHttp.ts,src/server/wireMcp*.ts,src/server/signalMcp*.ts,docs/openapi.yaml,sdk/**,packages/**,src/server/plans.ts,src/server/stripeBilling.ts
+alwaysApply: false
+---
+
+# 公共契约保护
+
+本区域是外部调用方（Agent、MCP 客户端、SDK、爬虫）依赖的契约。改动即破坏兼容性。
+
+1. **先停下确认**：任何签名、字段、路径、状态码、响应头变化，必须先向人类说明影响面并获确认。
+2. **只能向后兼容地扩展**：新增可选字段/新路由可以；不得删除、重命名、收紧既有字段或错误码。
+3. **机器路径双表同步**：新增/移除机器端点必须同时更新 `machinePaths.ts` 与 `spaSurfaces.ts`；否则 SPA fallback 会返回 HTML（已有测试因此失败，见 `docs/ai-baseline.md`）。
+4. **响应头**：`Access-Control-Allow-Origin: *`、`X-Silicon-Node`、`X-Token-Estimate`、`Cache-Control` 分层由 `machineHeaders.ts` 统一设置；路由内不得覆盖为更宽松值。
+5. **鉴权**：凭证仅接受 `Authorization: Bearer` 或 `X-API-Key`，禁止 query 参数；`auth.ts` 的角色/套餐守卫不得绕过；`NEXUS_AUTH_MODE=open` 只用于本地沙箱。
+6. **Schema 演进**：`db.ts` 只允许追加表/列/索引；不得破坏 FTS 定义与既有迁移路径（`store/migrate.ts`）。
+7. **文档同步**：对外接口变更必须同步 `docs/openapi.yaml`、对应 server card 与 `docs/ARCHITECTURE.md`。
+8. **发布包**：`sdk/typescript/**`、`packages/silinex-wire-mcp/**` 是已发布 npm 包，改动等于发版，需单独评审与版本号策略。

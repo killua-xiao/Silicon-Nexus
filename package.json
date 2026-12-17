@@ -1,7 +1,7 @@
 {
   "name": "silicon-nexus",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
+    "check": "npm run lint && npm test",
     "start": "NODE_ENV=production node dist/server.js",
     "start:tsx": "NODE_ENV=production tsx server.ts",
     "mcp": "tsx mcp-server.ts",
