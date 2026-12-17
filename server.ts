@@ -49,6 +49,7 @@ import { registerHubPageRoutes } from './src/server/hubPageRoutes.ts';
 import { matchSiteHubSlug, siteHubMeta } from './src/lib/hubPageMeta.ts';
 import { rewriteSpaHtml } from './src/server/spaHtml.ts';
 import { isSpaCatchAllExcluded } from './src/server/spaSurfaces.ts';
+import { createTrafficMiddleware } from './src/server/trafficAnalytics.ts';
 
 const DEFAULT_PUBLIC_URL = 'https://silinex.xyz';
 
@@ -95,6 +96,8 @@ async function startServer() {
       credentials: true,
     })
   );
+  // First-party page-view analytics: records finished public HTML responses only.
+  app.use(createTrafficMiddleware());
   app.post('/api/billing/webhook', express.raw({ type: 'application/json' }), (req, res) => {
     void handleStripeWebhook(req, res);
   });

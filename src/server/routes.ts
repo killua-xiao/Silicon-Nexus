@@ -78,6 +78,7 @@ import {
 } from './store.ts';
 import { buildBodyCells, splitMemoryWritePayload } from './bodyMeta.ts';
 import { logJson } from './log.ts';
+import { getTrafficSummary, parseTrafficDays, TRAFFIC_RANGE_DAYS } from './trafficAnalytics.ts';
 import { resolveLocaleFromRequest } from './locale.ts';
 import { DEFAULT_WORKSPACE_ID, PlanId, resolvePlan } from './types.ts';
 import { listPublicPlans, getPlan, planHasFeature } from './plans.ts';
@@ -527,6 +528,25 @@ export function createApiRouter(options: { openMode: boolean }): Router {
       audience: {
         human: 'Browse tenants in /console/admin. Upgrade plans still via PATCH /api/accounts/:id/plan.',
         agent: 'Admin-only machine contract. Not for agent tokens.',
+      },
+    });
+  });
+
+  /** First-party site traffic analytics (admin / operator key only). */
+  router.get('/admin/traffic', requireRole('operator'), requireAdmin(), (req, res) => {
+    const days = parseTrafficDays(req.query.days);
+    if (days == null) {
+      return res.status(400).json({
+        error: 'Validation failed',
+        message: `days must be one of ${TRAFFIC_RANGE_DAYS.join(', ')}`,
+        code: 'NEXUS_INVALID_RANGE',
+      });
+    }
+    res.json({
+      ...getTrafficSummary(days),
+      audience: {
+        human: 'Admin-only traffic console at /console/traffic.',
+        agent: 'Admin-only contract. Not available to agent tokens.',
       },
     });
   });

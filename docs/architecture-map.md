@@ -38,6 +38,7 @@
 | `src/server/wireMcp*.ts` / `signalMcp*.ts` / `mcpTools.ts` / `mcpHttp.ts` / `mcpCard.ts` | 三个 MCP 面（Wire 公开、Signal 公开、Hub Bearer 门禁）与 stdio 工具集 | `create*McpServer` | ⚠️ 公开工具签名即契约 |
 | `src/server/lod.ts` / `a2aQuery.ts` / `agentTrust.ts` / `agentAccessLog.ts` / `liveIntelRoutes.ts` | Live Intelligence：L0/L1/L2、A2A 检索、Ed25519 签名、访问日志、遥测 | `registerLiveIntelRoutes` | ✅ |
 | `src/server/agentCard.ts` / `machineHeaders.ts` / `machinePaths.ts` / `spaSurfaces.ts` / `spaHtml.ts` / `hubPageRoutes.ts` / `hubPageMarkdown.ts` | 机器可读发现面：agent card、机器响应头、机器路径白名单/404、SPA 排除表与 HTML 重写 | - | ❌ 公共契约 |
+| `src/server/trafficAnalytics.ts` | 站点流量统计：采集中间件（仅公开 HTML 页面）+ `page_views` 聚合（管理员流量页数据源） | `createTrafficMiddleware` / `getTrafficSummary` | ✅ |
 | `src/server/feedPublic.ts` / `geoPublic.ts` / `geoPull.ts` / `hubWorker.ts` / `siteContentMirrors.ts` | 遗留模块：feed 构建、GEO 站点抓取与镜像、后台 worker | - | ⚠️ Legacy |
 | `src/chrome/siteChrome.ts` | SSR 与 SPA 共用的页头/页脚/CSS 变量（双端一致性的单一来源） | - | ⚠️ 双端共享 |
 | `src/pages/*.tsx` | 前端页面（Console 6 页 + 公开页，共 20 个） | `src/App.tsx` 路由表 | ✅ |
@@ -129,7 +130,7 @@ src/pages、src/components 不直接 import src/server/*（当前 0 处，必须
 - `mcp-server.ts` — stdio 桥，`npm run mcp`
 
 ### 5.3 REST `/api`（凭证仅限 `Authorization: Bearer` 或 `X-API-Key`，拒绝 `?api_key=`）
-- 认证/账户：`/api/auth/status|register|login|me|verify|forgot|reset|resend-verify|password`、`/api/accounts*`、`/api/admin/overview`、`/api/plans`、`/api/billing/checkout|webhook`、`/api/locale`
+- 认证/账户：`/api/auth/status|register|login|me|verify|forgot|reset|resend-verify|password`、`/api/accounts*`、`/api/admin/overview`、`/api/admin/traffic`（站点流量统计，管理员专属）、`/api/plans`、`/api/billing/checkout|webhook`、`/api/locale`
 - Agent 核心：`/api/agents*`、`/api/agent/:agentId/memory[/:key]`、`/api/agent/:agentId/body`、`/api/agent/:agentId/handoff[/:handoffId]`、`/api/agent/:agentId/assume`、`/api/memory/search`
 - Console 快照：`/api/dashboard/snapshot|system-info|activity-logs|task-queue|memory-vault|agents|usage`
 - Legacy：`/api/tasks*`、`/api/sites*`、`/api/feed*`、`/api/directory`
@@ -156,6 +157,7 @@ src/pages、src/components 不直接 import src/server/*（当前 0 处，必须
 | `sites` / `site_content` | Legacy GEO 发布面 |
 | `publishers` / `articles` / `articles_fts` / `article_observations` | Silicon News Wire 核心 |
 | `mcp_wire_calls` / `signal_subscriptions` / `agent_access_log` | Wire MCP 调用、订阅、遥测 |
+| `page_views` | 站点流量统计（公开 HTML 页面访问，Asia/Shanghai 切日，90 天保留，不存原始 IP；`trafficAnalytics.ts` 内建表） |
 
 ## 7. 核心抽象（必须复用，不要新造轮子）
 

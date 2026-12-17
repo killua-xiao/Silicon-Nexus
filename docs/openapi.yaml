@@ -194,6 +194,32 @@ paths:
         '403':
           description: Caller is not an admin account or operator key
 
+  /admin/traffic:
+    get:
+      summary: First-party site traffic analytics (admin / operator key only)
+      operationId: getAdminTraffic
+      description: >
+        Aggregated page-view statistics recorded by this node for public HTML pages
+        (Wire SSR and public SPA pages). Console, API, MCP, static assets and machine
+        surfaces are excluded. Crawlers/bots are counted separately from humans.
+        No raw IP is stored; UV uses a daily-rotating visitor hash.
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            enum: [7, 14, 30, 90]
+            default: 30
+          description: Rolling window length in days (Asia/Shanghai calendar days).
+      responses:
+        '200':
+          description: Totals, daily series, top pages, referrers, devices, browsers, countries, crawlers
+        '400':
+          description: Invalid days value
+        '403':
+          description: Caller is not an admin account or operator key
+
   /memory/search:
     get:
       summary: Lexical search over memory keys and JSON values

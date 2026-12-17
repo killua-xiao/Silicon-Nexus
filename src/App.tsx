@@ -15,6 +15,7 @@ import { ConsoleFeedPage } from './pages/ConsoleFeedPage';
 import { ConsoleSitesPage } from './pages/ConsoleSitesPage';
 import { ConsoleAccountPage } from './pages/ConsoleAccountPage';
 import { ConsoleAdminPage } from './pages/ConsoleAdminPage';
+import { ConsoleTrafficPage } from './pages/ConsoleTrafficPage';
 import { VerifyPage } from './pages/VerifyPage';
 import { ResetPage } from './pages/ResetPage';
 import { DirectoryPage } from './pages/DirectoryPage';
@@ -50,6 +51,7 @@ export default function App() {
               <Route path="sites" element={<ConsoleSitesPage />} />
               <Route path="account" element={<ConsoleAccountPage />} />
               <Route path="admin" element={<ConsoleAdminPage />} />
+              <Route path="traffic" element={<ConsoleTrafficPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

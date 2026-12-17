@@ -52,3 +52,12 @@
 - [ ] `docs/AUDIT_REPORT.md`、`docs/openapi.yaml`、README 版本号/License 漂移（见 `docs/known-debt.md`，单独立项）。
 - [ ] `LandingPage.tsx`、`LanguageSwitcher.tsx` 死代码确认后删除。
 - [ ] 工作区既有 67 项未提交改动分批提交/开 PR（最大流程风险）。
+
+## 2026-12-17 任务 4：管理员专属站点流量统计页（四段式试运行 #4）
+
+- **白名单**：新增 `src/server/trafficAnalytics.ts`、`src/pages/ConsoleTrafficPage.tsx`、`tests/traffic-analytics.test.ts`；修改 `server.ts`、`src/server/routes.ts`、`src/App.tsx`、`src/components/SiteHeader.tsx`、`src/i18n/messages.ts`、`docs/openapi.yaml`、`docs/architecture-map.md`。
+- **方案要点**：新建 `page_views` 表（不改 `db.ts`）；仅记录 `GET/HEAD`、`200/304`、`text/html` 的公开页面（排除 `/console`、`/api`、`/mcp`、`/health`、`/openapi*` 与静态资源）；按 `Asia/Shanghai` 切日；不存原始 IP，UV 用「日 + IP + UA」哈希（每日轮换）；90 天保留 + 20 万行上限；`GET /api/admin/traffic?days=7|14|30|90` 走 `requireRole('operator') + requireAdmin()`；页面 `/console/traffic` 与导航入口仅管理员可见，非管理员接口 403、页面显示无权限态。
+- **验证**：`npm run check` 全绿（tsc 0 errors，152/152 tests，新增 5 个用例）；`/tmp` 副本真实启动服务冒烟：匿名 401、operator key 200、非法 `days` 400、PV/UV/设备识别正确。
+- **踩坑 1**：开发模式 Vite 会把 `req.url` 重写为 `/index.html`，`finish` 时读 `req.path` 会记录错路径 → 改为中间件入口处捕获 path 与请求信息，并补回归测试。
+- **踩坑 2**：测试期望值手算错误（访客哈希跨日轮换，7 天真人 UV 应为 3 而非 2）→ 修正断言。
+- **踩坑 3**：SQLite 并列排序不确定 → 聚合查询补次级排序（国家维度未知值排末尾）。

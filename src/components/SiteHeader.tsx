@@ -154,7 +154,12 @@ export function ConsoleNav({
     { to: '/console/feed', label: t.nav.feed, end: undefined as boolean | undefined },
     { to: '/console/sites', label: t.nav.sites, end: undefined as boolean | undefined },
     { to: '/console/account', label: t.nav.account, end: undefined as boolean | undefined },
-    ...(isAdmin ? [{ to: '/console/admin', label: t.nav.admin, end: undefined as boolean | undefined }] : []),
+    ...(isAdmin
+      ? [
+          { to: '/console/traffic', label: t.nav.traffic, end: undefined as boolean | undefined },
+          { to: '/console/admin', label: t.nav.admin, end: undefined as boolean | undefined },
+        ]
+      : []),
     { to: '/docs', label: t.nav.api, end: undefined as boolean | undefined },
   ];
 
