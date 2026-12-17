@@ -50,6 +50,10 @@ import { matchSiteHubSlug, siteHubMeta } from './src/lib/hubPageMeta.ts';
 import { rewriteSpaHtml } from './src/server/spaHtml.ts';
 import { isSpaCatchAllExcluded } from './src/server/spaSurfaces.ts';
 import { createTrafficMiddleware } from './src/server/trafficAnalytics.ts';
+import {
+  createAdminConsoleGate,
+  createAdminGateCookieIssuer,
+} from './src/server/adminGate.ts';
 
 const DEFAULT_PUBLIC_URL = 'https://silinex.xyz';
 
@@ -322,10 +326,15 @@ async function startServer() {
   );
 
   app.use('/api', createAuthMiddleware({ openMode, operatorKey }));
+  // Admin console gate cookie: refreshed only for admin-authenticated API calls.
+  app.use('/api', createAdminGateCookieIssuer({ operatorKey }));
   app.use('/api', createApiRouter({ openMode }));
   app.use(apiErrorHandler);
 
   registerWireRoutes(app, appUrl);
+
+  // Admin-only console URLs return 404 without a valid admin gate cookie.
+  app.use(createAdminConsoleGate({ operatorKey }));
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

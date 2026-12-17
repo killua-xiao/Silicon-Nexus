@@ -39,6 +39,7 @@
 | `src/server/lod.ts` / `a2aQuery.ts` / `agentTrust.ts` / `agentAccessLog.ts` / `liveIntelRoutes.ts` | Live Intelligence：L0/L1/L2、A2A 检索、Ed25519 签名、访问日志、遥测 | `registerLiveIntelRoutes` | ✅ |
 | `src/server/agentCard.ts` / `machineHeaders.ts` / `machinePaths.ts` / `spaSurfaces.ts` / `spaHtml.ts` / `hubPageRoutes.ts` / `hubPageMarkdown.ts` | 机器可读发现面：agent card、机器响应头、机器路径白名单/404、SPA 排除表与 HTML 重写 | - | ❌ 公共契约 |
 | `src/server/trafficAnalytics.ts` | 站点流量统计：采集中间件（仅公开 HTML 页面）+ `page_views` 聚合（管理员流量页数据源） | `createTrafficMiddleware` / `getTrafficSummary` | ✅ |
+| `src/server/adminGate.ts` | 管理员控制台 HTML 门禁：`/console/admin*`、`/console/traffic*` 无有效签名 Cookie 返回 404；Cookie 仅由管理员 API 调用下发 | `createAdminConsoleGate` / `createAdminGateCookieIssuer` | ✅ |
 | `src/server/feedPublic.ts` / `geoPublic.ts` / `geoPull.ts` / `hubWorker.ts` / `siteContentMirrors.ts` | 遗留模块：feed 构建、GEO 站点抓取与镜像、后台 worker | - | ⚠️ Legacy |
 | `src/chrome/siteChrome.ts` | SSR 与 SPA 共用的页头/页脚/CSS 变量（双端一致性的单一来源） | - | ⚠️ 双端共享 |
 | `src/pages/*.tsx` | 前端页面（Console 6 页 + 公开页，共 20 个） | `src/App.tsx` 路由表 | ✅ |
@@ -139,7 +140,8 @@ src/pages、src/components 不直接 import src/server/*（当前 0 处，必须
 
 ### 5.4 SSR 页面（Wire）
 - `GET /`、`/wire/:slug`（+ `.json` / `.md`）、`/topic/:category`（+ `.json`）、`/entity/:slug`（+ `.json` / `.md`）
-- SPA 路由见 `src/App.tsx`：`/about`、`/sites/:siteSlug`、`/docs`、`/connect`、`/cookbook`、`/pricing`、`/privacy`、`/terms`、`/verify`、`/reset`、`/directory`、`/feed[/:slug]`、`/console/*`（overview/agents/feed/sites/account/admin）
+- SPA 路由见 `src/App.tsx`：`/about`、`/sites/:siteSlug`、`/docs`、`/connect`、`/cookbook`、`/pricing`、`/privacy`、`/terms`、`/verify`、`/reset`、`/directory`、`/feed[/:slug]`、`/console/*`（overview/agents/feed/sites/account/admin/traffic）
+- **管理员页面门禁（`adminGate.ts`）**：`/console/admin*`、`/console/traffic*` 的 HTML 请求若无有效 `nx_admin_gate` Cookie 一律返回 404（匿名、普通账号、Agent Token 均看不到 SPA 壳）。Cookie 为 HMAC-SHA256 签名（密钥由 operatorKey 派生）、`HttpOnly`、`SameSite=Lax`、`Path=/console`、12h 滑动续期，仅在管理员 API 调用（`accountRole==='admin'`）时由 `createAdminGateCookieIssuer` 下发；数据仍由 API 的 `requireRole('operator') + requireAdmin()` 保护。
 
 ## 6. 数据模型（`src/server/db.ts`）
 

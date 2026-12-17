@@ -61,3 +61,13 @@
 - **踩坑 1**：开发模式 Vite 会把 `req.url` 重写为 `/index.html`，`finish` 时读 `req.path` 会记录错路径 → 改为中间件入口处捕获 path 与请求信息，并补回归测试。
 - **踩坑 2**：测试期望值手算错误（访客哈希跨日轮换，7 天真人 UV 应为 3 而非 2）→ 修正断言。
 - **踩坑 3**：SQLite 并列排序不确定 → 聚合查询补次级排序（国家维度未知值排末尾）。
+
+## 2026-12-17 任务 5：管理员控制台 URL 门禁（四段式试运行 #5）
+
+- **背景**：流量统计上线后确认管理员接口已由 `requireRole('operator') + requireAdmin()` 保护，但 `/console/admin`、`/console/traffic` 的 SPA 壳对所有访问者返回 200。要求非管理员连 URL 也不可访问。
+- **白名单**：新增 `src/server/adminGate.ts`、`tests/admin-gate.test.ts`；修改 `server.ts`、`docs/architecture-map.md`、`docs/ai-retro.md`。
+- **方案要点**：前端凭证存于 localStorage、仅在 `apiFetch` 时以 Bearer 头发送，浏览器直接导航不会携带 → 引入 HttpOnly 门禁 Cookie `nx_admin_gate`（HMAC-SHA256 签名，密钥由 operatorKey 派生；`SameSite=Lax`、`Path=/console`、`Secure` 仅在 HTTPS 下附加、12h 滑动续期）。`createAdminGateCookieIssuer` 挂在 `/api` 鉴权之后，仅当 `req.nexus` 为 `role=operator && accountRole=admin` 时下发/续期；`createAdminConsoleGate` 挂在 Wire 路由之后、Vite/SPA 之前，路径命中且 Cookie 无效直接返回纯文本 404。API 层鉴权语义不变（匿名 401、非管理员 403）。
+- **验证**：`npm run check` 全绿（tsc 0 errors，159/159 tests，新增 6 个用例覆盖路径判定、签名/过期/篡改/换钥、Cookie 属性、404 隐藏、仅管理员获发 Cookie 与放行）；`/tmp` 副本生产模式隔离启动预检与线上实测：匿名访问两个 URL 返回 404，管理员登录后（`/api/auth/me` 下发 Cookie）返回 200。
+- **踩坑 1**：浏览器文档导航不带 `Authorization` 头，无法直接用现有 Bearer 凭证拦截 HTML 请求 → 用签名 Cookie 作为「页面壳门禁」，数据仍由 API 双重校验。
+- **踩坑 2**：本地 HTTP 开发环境若强制 `Secure` Cookie 会导致无法回传 → `Secure` 按请求是否 HTTPS（含 `X-Forwarded-Proto`）条件附加。
+- **运维记录**：同步重置 `admin@silinex.xyz` 管理员密码并轮换 `token_hash`（旧会话全部失效），生产库仅 1 个 admin 账号。
