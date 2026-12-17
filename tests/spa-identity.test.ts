@@ -68,7 +68,6 @@ test('unimplemented machine-readable paths 404 instead of SPA', () => {
     '/.well-known/mcp.json',
     '/.well-known/mcp',
     '/.well-known/ai-catalog.json',
-    '/agent-card.json',
     '/indexnow-key.txt',
     '/not-a-file.yaml',
   ];
@@ -77,6 +76,10 @@ test('unimplemented machine-readable paths 404 instead of SPA', () => {
     assert.equal(isSpaCatchAllExcluded(probe), true, probe);
     assert.equal(isKnownMachinePath(probe), false, probe);
   }
+  // /agent-card.json is a served alias of the A2A card (server.ts), not an unimplemented probe.
+  assert.equal(isKnownMachinePath('/agent-card.json'), true);
+  assert.equal(should404MachinePath('/agent-card.json'), false);
+  assert.equal(isSpaCatchAllExcluded('/agent-card.json'), true);
   assert.equal(should404MachinePath('/llms.txt'), false);
   assert.equal(should404MachinePath('/.well-known/agent-card.json'), false);
   assert.equal(should404MachinePath('/.well-known/mcp/server-card.json'), false);
@@ -218,6 +221,9 @@ describe('hub identity HTTP', { concurrency: 1 }, () => {
     app.get('/.well-known/agent-card.json', (_req, res) => {
       res.type('application/json').json({ name: 'Silicon Nexus' });
     });
+    app.get('/agent-card.json', (_req, res) => {
+      res.type('application/json').json({ name: 'Silicon Nexus' });
+    });
     registerSiteContentMirrorRoutes(app);
     registerHubPageRoutes(app, APP_URL);
     app.get('*', (req, res, next) => {
@@ -248,7 +254,6 @@ describe('hub identity HTTP', { concurrency: 1 }, () => {
         '/.well-known/mcp.json',
         '/.well-known/mcp',
         '/.well-known/ai-catalog.json',
-        '/agent-card.json',
         '/indexnow-key.txt',
       ];
       for (const probe of cases) {
@@ -271,6 +276,9 @@ describe('hub identity HTTP', { concurrency: 1 }, () => {
       const card = await fetch(`${base}/.well-known/agent-card.json`);
       assert.equal(card.status, 200);
       assert.match(card.headers.get('content-type') || '', /application\/json/);
+      const alias = await fetch(`${base}/agent-card.json`);
+      assert.equal(alias.status, 200);
+      assert.match(alias.headers.get('content-type') || '', /application\/json/);
     });
   });
 

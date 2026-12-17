@@ -46,6 +46,7 @@ docs/                     设计文档 + 本规则配套知识库
 ## 4. 编码规范
 
 - TypeScript ESM，相对导入**带 `.ts` 扩展名**（`allowImportingTsExtensions`）；路径别名 `@/*` 指向仓库根。
+- 判别联合收窄用 `in` 或显式 `if/else` 分支，不依赖 truthiness（项目未开 `strictNullChecks`，`!x.ok` 窄化不可靠）。
 - 复用现有抽象（见 `docs/architecture-map.md` §7），不新造轮子；不新增依赖，如必需先停下说明。
 - 不顺手重构无关代码、不改无关文件格式、不重命名既有导出。
 - 新逻辑保持纯函数优先（`wireBrief`/`wireCluster`/`wireEntity`/`lod` 风格），便于测试。
@@ -60,7 +61,7 @@ docs/                     设计文档 + 本规则配套知识库
 3. **禁止修改**公共契约：`wireTypes.ts`、`types.ts`、`store/types.ts`、`schemas.ts`、`auth.ts`、`crypto.ts`、`agentTrust.ts`、`machinePaths.ts`、`spaSurfaces.ts`、`machineHeaders.ts`、`agentCard.ts`、`docs/openapi.yaml`、`sdk/**`、`packages/**` —— 任务必须涉及时先停下向人类确认。
 4. **禁止放宽安全规则**：`wireSafety.ts`、`wireTopicGate.ts`、`wireSanitize.ts`、`server.ts` 中间件顺序、`tests/` 中的安全断言。
 5. **禁止为通过测试而弱化/删除断言**，禁止 `skip`/`only` 残留。
-6. **禁止顺手修复** `docs/ai-baseline.md` §2 与 `docs/known-debt.md` 登记的既有问题（13 处类型错误、3 个失败用例、死代码），除非任务明确要求。
+6. **禁止顺手修复** `docs/known-debt.md` 登记的既有历史包袱（过期文档、疑似死代码、超大文件重构），除非任务明确要求。注：`docs/ai-baseline.md` §2 的 13 处类型错误与 3 个失败用例已于 2026-12-17 修复，当前 `npm run check` 全绿，**不得回退**。
 7. **禁止擅自删除/重构 Legacy 模块**（tasks / sites-GEO / directory / feed），它们是可用功能。
 8. **禁止把 token、密钥、`.env` 内容、`data/secrets.json` 输出到聊天、日志、提交或公开文档**。
 9. **禁止扩大范围**：只改任务白名单内的文件；发现方案有问题立即停下说明。
@@ -70,7 +71,8 @@ docs/                     设计文档 + 本规则配套知识库
 ```bash
 npm run lint          # tsc --noEmit（只读，约 18s）
 npm test              # tsx --test tests/*.test.ts（只读，约 16s；测试用 NEXUS_DATA_DIR 临时目录）
-npm run check         # lint && test（阶段 0 新增的健康检查）
+npm run check         # lint && test（健康检查，当前全绿）
+git config core.hooksPath .githooks   # 每个克隆执行一次：启用 pre-commit（零依赖，暂存 TS/JS/JSON 时跑 tsc）
 npx tsx --test tests/wire-safety.test.ts   # 单文件测试（已验证可用，约 0.3s）
 npm run dev           # tsx server.ts（开发，Vite 中间件，端口 3000）
 # 生产构建请用副本，勿在生产目录执行：
@@ -80,7 +82,7 @@ B=/tmp/sn-build && mkdir -p $B && rsync -a --exclude node_modules --exclude dist
 ## 7. 验证要求
 
 - 每次实现完成后**必须运行 `npm run check` 并贴出原始输出**（可先跑相关单文件测试，但收尾必须全量）。
-- 基线现状：`npm run check` **当前为红**（13 个类型错误 + 3 个失败用例，均为既有问题）。要求：**不得新增错误/失败**；若你的改动使错误数或失败数增加，视为未完成。
+- 基线现状（2026-12-17 修复后复测）：`npm run check` **全绿**（`tsc --noEmit` 0 errors，`npm test` 148/148）。要求：**保持全绿**；任何新增错误或失败都视为未完成。
 - 涉及 UI/SSR 的改动至少跑 `tests/site-chrome.test.ts`、`tests/news-wire.test.ts`、`tests/spa-identity.test.ts`。
 - 涉及 Wire 的改动至少跑 `tests/wire-*.test.ts` 全部。
 - 交付时按"每文件变更摘要 + 原始命令输出"格式汇报。
@@ -95,3 +97,11 @@ B=/tmp/sn-build && mkdir -p $B && rsync -a --exclude node_modules --exclude dist
 ## 9. 模块级规则
 
 `.cursor/rules/` 下按路径生效：`dual-audience.mdc`、`platform-narrative.mdc`（既有）、`legacy-protection.mdc`、`wire-module.mdc`、`public-contracts.mdc`、`test-conventions.mdc`（本次新增）。
+
+## 10. 自动化护栏
+
+- pre-commit：`.githooks/pre-commit`（`core.hooksPath` 指向；暂存含 TS/JS/JSON 时执行 `tsc --noEmit`）。
+- CI：`.github/workflows/ci.yml`（PR + main push：`npm ci` → `lint` → `test`）。
+- Diff Guard：`.github/workflows/diff-guard.yml`（禁止路径拦截 + PR 描述 `ALLOW:` 任务白名单 + 公共契约变更提示）。
+- PR 模板：`.github/pull_request_template.md`。
+- 分支保护（main 禁直推 + CI 必过 + ≥1 review）：**待管理员在 GitHub 后台开启**。

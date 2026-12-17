@@ -1,0 +1,89 @@
+name: Diff Guard
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 检查禁止目录与任务白名单
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          git fetch --no-tags origin "$BASE_REF"
+          CHANGED=$(git diff --name-only "origin/$BASE_REF...HEAD")
+          export CHANGED
+          python3 - <<'PY'
+          import fnmatch, os, re, sys
+
+          changed = [f.strip() for f in os.environ.get("CHANGED", "").splitlines() if f.strip()]
+          body = os.environ.get("PR_BODY") or ""
+          if not changed:
+              print("No file changes detected.")
+              sys.exit(0)
+
+          # 1) 禁止目录 / 文件（见 docs/sensitive-paths.md §1 与 AGENTS.md §5 红线）
+          FORBIDDEN = [
+              (r"^data/", "data/ 运行时数据"),
+              (r"^deploy/", "deploy/ 生产部署配置"),
+              (r"^logs/", "logs/ 运行日志"),
+              (r"^dist/", "dist/ 构建产物"),
+              (r"^docs/investors/", "docs/investors/ 仅本地资料"),
+              (r"^\.env", ".env* 密钥文件"),
+              (r"^ecosystem\.config\.cjs$", "PM2 进程配置"),
+              (r"^package-lock\.json$", "package-lock.json 依赖锁"),
+          ]
+          bad = []
+          for f in changed:
+              for pat, label in FORBIDDEN:
+                  if re.search(pat, f):
+                      bad.append(f"{f}  <- {label}")
+          if bad:
+              print("❌ 改动触碰禁止路径：")
+              for b in bad:
+                  print("  -", b)
+              print("若确需改动，请先获得人工确认并从 .gitignore/规则层面走特批流程。")
+              sys.exit(1)
+          print("✅ 未触碰禁止路径")
+
+          # 2) 任务级白名单：PR 描述中写 `ALLOW: a.ts, b/*.ts` 时，所有改动必须命中白名单
+          m = re.search(r"(?im)^\s*ALLOW\s*:\s*(.+)$", body)
+          if m:
+              patterns = [p.strip() for p in m.group(1).split(",") if p.strip()]
+              outside = [f for f in changed if not any(fnmatch.fnmatch(f, p) for p in patterns)]
+              if outside:
+                  print("❌ 以下改动不在 PR 声明的 ALLOW 白名单内：")
+                  for f in outside:
+                      print("  -", f)
+                  print("ALLOW 白名单：", ", ".join(patterns))
+                  sys.exit(1)
+              print("✅ 全部改动在 ALLOW 白名单内：", ", ".join(patterns))
+          else:
+              print("ℹ️ PR 未声明 ALLOW 白名单，仅执行禁止路径检查")
+
+          # 3) 公共契约变更提示（不失败，写入 summary 供 reviewer 注意）
+          CONTRACT = [
+              r"^server\.ts$",
+              r"^src/server/(auth|crypto|agentTrust|types|wireTypes|schemas|machinePaths|spaSurfaces|machineHeaders|agentCard|mcpCard|mcpTools|mcpHttp|wireMcp|signalMcp)[^/]*\.ts$",
+              r"^src/server/store/types\.ts$",
+              r"^docs/openapi\.yaml$",
+              r"^(sdk|packages)/",
+              r"^src/server/db\.ts$",
+          ]
+          hits = [f for f in changed if any(re.search(p, f) for p in CONTRACT)]
+          if hits:
+              print("⚠️ 本次改动包含公共契约文件，请 reviewer 重点核对兼容性：")
+              for f in hits:
+                  print("  -", f)
+          PY
+
+      - name: 写入 Job Summary
+        if: always()
+        run: echo "Diff Guard 已按 docs/sensitive-paths.md 执行检查。" >> "$GITHUB_STEP_SUMMARY"

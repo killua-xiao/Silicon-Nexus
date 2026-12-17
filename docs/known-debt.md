@@ -3,15 +3,17 @@
 > 对应《AI 编程协作操作手册》阶段 1。这里登记"已存在的坏"，**不算 AI 新引入的问题，不要求顺手修**；
 > 要修必须单独立项、单独确认范围。日期：2026-12-17。
 
-## 1. 质量门禁现状（详见 `docs/ai-baseline.md`）
+## 1. 质量门禁现状（2026-12-17 修复后复测）
 
 | 项 | 状态 | 说明 |
 |---|---|---|
-| `tsc --noEmit` | ❌ 13 errors | 2 处源码（`wireIngest.ts:1249`、`wireRoutes.ts:98`）+ 11 处测试类型 |
-| `npm test` | ❌ 3 failed / 148 | `news-wire` JSON-LD image、`spa-identity` 两处（`/agent-card.json`、fake discovery 返回 HTML） |
-| ESLint / Prettier | 无 | `lint` 仅等于 `tsc --noEmit`，无风格检查 |
-| CI / PR 模板 / 分支保护 | 无 | 无 `.github/`，main 可直推 |
-| pre-commit | 无 | 未装 husky，不新增依赖故未配 |
+| `tsc --noEmit` | ✅ 0 errors | 初测 13 处（2 源码 + 11 测试）已修复，见 `docs/ai-retro.md` |
+| `npm test` | ✅ 148/148 | 初测 3 个失败用例已对齐新功能 |
+| `npm run check` | ✅ 全绿 | 新增脚本，作为本地与 CI 的统一健康检查 |
+| ESLint / Prettier | 无 | `lint` 仅等于 `tsc --noEmit`，无风格检查（既有现状） |
+| CI / PR 模板 / Diff Guard | ✅ 已配置 | `.github/workflows/ci.yml`、`diff-guard.yml`、`pull_request_template.md`、`copilot-instructions.md` |
+| pre-commit | ✅ 已配置 | `.githooks/pre-commit` + `core.hooksPath`（零依赖，未引入 husky） |
+| 分支保护（main 禁直推 + CI 必过 + ≥1 review） | ❌ 未开启 | 需仓库管理员在 GitHub Settings → Branches 配置（`gh` 未登录，无法 API 设置） |
 
 ## 2. 过期 / 漂移的文档
 
@@ -51,5 +53,5 @@
 - **Dashboard 轮询**：Console 靠 `/api/dashboard/snapshot` 轮询，SSE 路由被注释。
 - **翻译链多后端降级**：`translate.ts` 串联 6 个后端（DeepSeek/Gemini/LibreTranslate/OpenAI/Bing/MyMemory），配额与网络敏感，失败静默降级；`tests/translate.test.ts` 只覆盖纯逻辑。
 - **Wire 模块与 Legacy 模块共享 `routes.ts` / `store.ts`**：Legacy（tasks/sites/feed/directory）与核心 Agent body 共用同一路由工厂和 store 门面，删除 Legacy 成本高。
-- **未提交改动堆积**：当前工作区 39 个已修改 + 21 个未跟踪文件，大量新功能（Wire OG、聚类、Signal MCP、Live Intel）未入库，是最大的流程风险——建议优先分批提交/开 PR。
+- **未提交改动堆积**：工作区仍有大量既有未提交改动（39 个已修改 + 21 个未跟踪文件中的绝大部分，含 Wire OG、聚类、Signal MCP、Live Intel 等新功能源码），是最大的流程风险——建议优先分批提交/开 PR。
 - **`machinePaths.ts` 与 `spaSurfaces.ts` 双表需要同步维护**：新增机器端点若漏登记，SPA fallback 会返回 HTML 而非 404/JSON（正是 `spa-identity` 测试失败的原因之一）。

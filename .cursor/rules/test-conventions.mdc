@@ -11,5 +11,5 @@ alwaysApply: false
 3. **断言真实**：必须验证真实行为（状态码、响应头、JSON-LD、渲染片段、DB 结果），不得为了通过而弱化断言、删除用例或加 `skip`/`only`。
 4. **覆盖**：正常路径 + 边界条件 + 异常路径；安全相关（政治/敏感拒绝、租户隔离、token 作用域、机器 404）必须有负向用例。
 5. **同步义务**：新增机器路径/响应头/路由时，同步更新 `discovery-surfaces.test.ts`、`machine-headers.test.ts`、`spa-identity.test.ts` 中对应断言表——新功能先于测试更新会导致基线变红（当前 3 个失败用例即此原因）。
-6. **既有失败不顺手修**：`news-wire.test.ts:312`、`spa-identity.test.ts:76/245-258` 及 11 处测试类型错误已登记在 `docs/ai-baseline.md` §2；除非任务明确要求，否则不要改这些断言。但**不得新增失败**。
+6. **保持全绿**：`npm run check` 当前全绿（148/148）。`docs/known-debt.md` 登记的历史包袱（过期文档、死代码、超大文件）不顺手修；**不得新增失败或类型错误**。注意 `assert.deepEqual(x, unionTyped)` 是断言函数，会把 `x` 反向窄化为联合类型，影响后续断言，必要时调整断言顺序或显式标注类型。
 7. **外部网络**：测试不得依赖真实外网/真实 API Key（翻译类测试只测纯逻辑）；需要 HTTP 时用 `createServer` 起本地临时端口。

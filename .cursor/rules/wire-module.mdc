@@ -13,4 +13,4 @@ alwaysApply: false
 5. **渲染性能**：`wirePortalUi.ts`、`wirePublic.ts` 已超千行，改动保持局部；禁止引入前端框架到 SSR 字符串模板中。
 6. **公开 MCP**：`/mcp/wire` 与 `/mcp/signal` 无鉴权，只读；工具签名（`WIRE_MCP_TOOLS`、`SIGNAL_MCP_TOOLS`）与 server card 是公开契约，改动需先确认并同步 `machinePaths.ts` / `spaSurfaces.ts` / `docs/openapi.yaml`。
 7. **测试**：Wire 改动至少跑 `tests/wire-*.test.ts` 全部 + `tests/news-wire.test.ts` + `tests/discovery-surfaces.test.ts`；不得弱化断言。
-8. 已知既有失败（不要顺手修）：`news-wire.test.ts:312` JSON-LD image 断言、`tsc` 在 `wireIngest.ts:1249` / `wireRoutes.ts:98` 的类型错误——详见 `docs/ai-baseline.md` §2。
+8. 既有失败已于 2026-12-17 修复（`npm run check` 全绿）；新端点务必同步更新 `machinePaths.ts` / `spaSurfaces.ts` 与对应测试，避免再次出现"新功能先于测试"导致的基线变红。

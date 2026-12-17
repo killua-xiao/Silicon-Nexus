@@ -16,9 +16,9 @@
 | `npm ls --depth=0` | ✅ | - | `node_modules` 已存在（2026-11-22 安装），无 missing / invalid |
 | install（`npm ci`） | ⏭️ 未重跑 | - | 为避免改动 lockfile 与触发 `better-sqlite3` 原生重编译，本次未执行；需要干净复现时在副本中跑 `npm ci` |
 | `npm run build` | ✅ | 9.3s | **在 `/tmp` 临时副本执行**，未覆盖线上 `dist/`（PM2 正从 `dist/server.js` 运行） |
-| `npm run lint`（= `tsc --noEmit`） | ❌ 13 errors | 18.3s | 2 处源码 + 11 处测试，见 §2 |
-| `npm test`（`tsx --test tests/*.test.ts`） | ❌ 145/148 通过 | 15.5s | 21 个 suite，3 个失败用例（2 个 suite），见 §2 |
-| `npm run check`（本次新增） | ❌ | - | `lint && test`，受下述已知问题影响，修复前为红 |
+| `npm run lint`（= `tsc --noEmit`） | ❌ 13 errors（初测） | 18.3s | 2 处源码 + 11 处测试，见 §2；**已修复，复测 0 errors（§5）** |
+| `npm test`（`tsx --test tests/*.test.ts`） | ❌ 145/148（初测） | 15.5s | 21 个 suite，3 个失败用例（2 个 suite），见 §2；**已修复，复测 148/148（§5）** |
+| `npm run check`（新增） | ✅ 复测全绿 | - | `lint && test`，见 §5 |
 
 构建产物（临时副本）：`dist/` 共 1.2M
 
@@ -29,7 +29,7 @@
 - `dist/mcp-server.cjs` 19.5 kB
 - 静态资源：`silicon-view-engine.js` 33.6 kB、`silicon-view-engine.css` 11.0 kB、favicon/og 等
 
-## 2. 已知问题（非本次引入，不要求顺手修复）
+## 2. 初测已知问题（2026-12-17 初测登记；均已于当日修复，见 §5）
 
 ### 2.1 `tsc --noEmit` 类型错误（13 处）
 
@@ -66,9 +66,22 @@
 
 - [x] 一条命令可验证健康状态：`npm run check`（= `npm run lint && npm test`），已写入 `package.json` `scripts.check`
 - [x] 基线记录已入 Git（随本文件提交）
-- [x] 已知问题有明确登记（§2）
-- [ ] 分支保护已生效 —— **待人工在 GitHub 开启**（main 禁止直推 + 至少 1 人 review）
-- [ ] pre-commit 能拦截 lint 失败 —— **待定**（需引入 husky 依赖，或改用原生 `.git/hooks`，需人工确认）
+- [x] 已知问题有明确登记（§2，已修复）
+- [ ] 分支保护已生效 —— **待人工在 GitHub 开启**（`gh` 未登录，无 API 凭证；main 禁止直推 + CI 必过 + 至少 1 人 review）
+- [x] pre-commit 能拦截 lint 失败 —— 零依赖方案：`.githooks/pre-commit` + `git config core.hooksPath .githooks`（已启用，未引入 husky）
+
+## 5. 复测结果（2026-12-17 修复后）
+
+| 命令 | 结果 | 说明 |
+|---|---|---|
+| `npm run lint` | ✅ 0 errors | 13 处类型错误全部修复（2 源码 + 11 测试，见 `docs/ai-retro.md` 任务 1/2） |
+| `npm test` | ✅ 148/148 通过 | 21 suites，0 failed（3 个失败用例已对齐新功能，见 `docs/ai-retro.md` 任务 3） |
+| `npm run check` | ✅ 全绿 | `tsc --noEmit && tsx --test`，退出码 0 |
+| `npm run build` | ✅ | 结构未变（未在修复后重跑；修复仅涉及类型收窄与测试，无构建配置变化） |
+
+修复涉及的 7 个文件（均为任务白名单内）：`src/server/wireIngest.ts`、`src/server/wireRoutes.ts`、`tests/signal-mcp.test.ts`、`tests/wire-mcp.test.ts`、`tests/wire-portal-polish.test.ts`、`tests/news-wire.test.ts`、`tests/spa-identity.test.ts`。
+
+当前状态：**`npm run check` 为绿，任何新增错误/失败均视为回归**。
 
 ## 4. 复现方式
 

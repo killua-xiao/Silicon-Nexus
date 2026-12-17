@@ -1,0 +1,23 @@
+#!/bin/sh
+# Silicon Nexus pre-commit hook（零依赖，不引入 husky / lint-staged）。
+# 每个克隆启用一次：git config core.hooksPath .githooks
+# 行为：仅当暂存区含 TS/TSX/JS/MJS/CJS/JSON 文件时执行 `tsc --noEmit`（= npm run lint）。
+
+set -e
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(ts|tsx|js|mjs|cjs|json)$' || true)
+if [ -z "$STAGED" ]; then
+  exit 0
+fi
+
+if [ ! -d node_modules ]; then
+  echo "pre-commit: node_modules 缺失，跳过类型检查（请先 npm ci）" >&2
+  exit 0
+fi
+
+echo "pre-commit: 运行 tsc --noEmit ..."
+npm run --silent lint
+echo "pre-commit: 类型检查通过"

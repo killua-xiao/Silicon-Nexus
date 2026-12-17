@@ -304,12 +304,12 @@ describe('Silicon News Wire phase 1', { concurrency: 1 }, () => {
     });
   });
 
-  test('NewsArticle JSON-LD omits image when the seed has none', () => {
+  test('NewsArticle JSON-LD falls back to the dynamic OG card when the seed has no image', () => {
     const article = getPublishedArticleBySlug(SAMPLE_SLUG);
     assert.ok(article);
     assert.equal(article.imageUrl, null);
     const ld = newsArticleJsonLd(APP_URL, article);
-    assert.equal(ld.image, undefined);
+    assert.deepEqual(ld.image, [`${APP_URL}/api/og?slug=${SAMPLE_SLUG}`]);
     assert.equal(ld['@type'], 'NewsArticle');
     assert.equal(typeof ld.headline, 'string');
     assert.match(String(ld.datePublished), /[+-]\d{2}:\d{2}$/);
