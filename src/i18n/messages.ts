@@ -293,11 +293,15 @@ Pull, then open https://silinex.xyz/sites/YOUR_SLUG/llms.txt`,
     termsNav: 'Terms',
     privacy: {
       title: 'Privacy Policy',
-      updated: 'Last updated: 15 September 2026',
+      updated: 'Last updated: 19 December 2026',
       sections: [
         {
           heading: 'Who we are',
           body: '{product} is operated at {site} (ICP {icp}). Contact: {email}. This policy explains how we handle personal information when you use the website, console, API, or MCP.',
+        },
+        {
+          heading: 'Advertising',
+          body: 'This site uses Google AdSense. This may involve third-party advertising cookies.',
         },
         {
           heading: 'What we collect',
@@ -325,7 +329,7 @@ Pull, then open https://silinex.xyz/sites/YOUR_SLUG/llms.txt`,
         },
         {
           heading: 'Cookies and local storage',
-          body: 'The console stores your session token and language preference in the browser (localStorage). We do not use third-party advertising cookies.',
+          body: 'The console stores your session token and language preference in the browser (localStorage). Google AdSense may use third-party advertising cookies.',
         },
         {
           heading: 'Children',
@@ -1020,11 +1024,15 @@ curl -s -X POST https://silinex.xyz/api/agent/Alpha-7/assume \\
     termsNav: '用户协议',
     privacy: {
       title: '隐私政策',
-      updated: '最近更新：2026 年 9 月 15 日',
+      updated: '最近更新：2026 年 12 月 19 日',
       sections: [
         {
           heading: '运营者',
           body: '{product} 运营于 {site}（ICP {icp}）。联系邮箱：{email}。本政策说明你使用网站、控制台、API 或 MCP 时，我们如何处理个人信息。',
+        },
+        {
+          heading: '广告',
+          body: '本站使用 Google AdSense，可能涉及第三方广告 Cookie。',
         },
         {
           heading: '收集的信息',
@@ -1052,7 +1060,7 @@ curl -s -X POST https://silinex.xyz/api/agent/Alpha-7/assume \\
         },
         {
           heading: 'Cookie 与本地存储',
-          body: '控制台在浏览器 localStorage 保存会话令牌与语言偏好。我们不使用第三方广告 Cookie。',
+          body: '控制台在浏览器 localStorage 保存会话令牌与语言偏好。Google AdSense 可能使用第三方广告 Cookie。',
         },
         {
           heading: '未成年人',
