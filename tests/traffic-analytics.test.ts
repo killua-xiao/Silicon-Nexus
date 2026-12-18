@@ -7,16 +7,22 @@ import { after, before, describe, test } from 'node:test';
 import express from 'express';
 import {
   classifyTrafficPath,
+  classifyTrafficRequest,
   classifyTrafficUa,
+  createTrafficAssetMiddleware,
   createTrafficMiddleware,
   detectTrafficBrowser,
   detectTrafficDevice,
   extractReferrerHost,
   getTrafficSummary,
+  isBrowserAssetPath,
   isTrackablePath,
   parseTrafficDays,
   recordPageView,
+  resetVerifiedVisitorsForTest,
+  scoreBrowserEvidence,
   trafficDayKey,
+  trafficVisitorHash,
 } from '../src/server/trafficAnalytics.ts';
 
 const dataDir = mkdtempSync(path.join(tmpdir(), 'nexus-traffic-'));
@@ -34,6 +40,18 @@ const MOBILE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
 const GPTBOT_UA =
   'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot';
+
+/** Navigation headers a real Chromium/Safari/Firefox browser sends on a document load. */
+const BROWSER_NAV_HEADERS = {
+  accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+  'accept-language': 'en-US,en;q=0.9',
+  'accept-encoding': 'gzip, deflate, br',
+  'sec-fetch-mode': 'navigate',
+  'sec-fetch-dest': 'document',
+  'sec-fetch-site': 'cross-site',
+  'sec-fetch-user': '?1',
+  'upgrade-insecure-requests': '1',
+};
 
 before(() => {
   store.loadPreservedState();
@@ -84,6 +102,42 @@ describe('traffic analytics', { concurrency: 1 }, () => {
     const now = Date.UTC(2026, 11, 17, 2, 0, 0); // 2026-12-17 10:00 Asia/Shanghai
     assert.equal(trafficDayKey(now), '2026-12-17');
     assert.equal(trafficDayKey(Date.UTC(2026, 11, 17, 16, 30, 0)), '2026-12-18');
+  });
+
+  test('browser navigation evidence separates real navigations from spoofed UAs', () => {
+    assert.equal(scoreBrowserEvidence(BROWSER_NAV_HEADERS), 7);
+    assert.equal(scoreBrowserEvidence({ accept: '*/*' }), 0);
+    assert.equal(scoreBrowserEvidence({ accept: '*/*', 'accept-encoding': 'gzip, deflate' }), 1);
+    assert.equal(scoreBrowserEvidence(undefined), 0);
+
+    assert.deepEqual(classifyTrafficRequest(HUMAN_UA, BROWSER_NAV_HEADERS), {
+      uaClass: 'human',
+      crawlerId: null,
+      evidence: 7,
+    });
+    // Chrome UA with fetch/script defaults: no text/html accept, no Sec-Fetch-*.
+    const spoofed = classifyTrafficRequest(HUMAN_UA, {
+      accept: '*/*',
+      'accept-encoding': 'gzip, deflate',
+      'sec-fetch-mode': 'cors',
+    });
+    assert.equal(spoofed.uaClass, 'suspicious');
+    assert.equal(spoofed.evidence, 1);
+    // Accept: text/html alone is not enough — needs evidence >= 3.
+    assert.equal(
+      classifyTrafficRequest(HUMAN_UA, { accept: 'text/html', 'accept-language': 'en' }).uaClass,
+      'suspicious'
+    );
+    // Known crawlers and CLI clients keep their original class even with browser headers.
+    assert.equal(classifyTrafficRequest(GPTBOT_UA, BROWSER_NAV_HEADERS).uaClass, 'crawler');
+    assert.equal(classifyTrafficRequest('curl/8.5.0', BROWSER_NAV_HEADERS).uaClass, 'bot');
+
+    assert.equal(isBrowserAssetPath('/assets/index-DhgRp1jN.js'), true);
+    assert.equal(isBrowserAssetPath('/assets/index-F84U8ROM.css'), true);
+    assert.equal(isBrowserAssetPath('/silicon-view-engine.js'), true);
+    assert.equal(isBrowserAssetPath('/silicon-view-engine.css'), true);
+    assert.equal(isBrowserAssetPath('/style.css'), false);
+    assert.equal(isBrowserAssetPath('/og.png'), false);
   });
 
   test('aggregates PV, UV, human/crawler split, top pages and dimensions', () => {
@@ -199,12 +253,14 @@ describe('traffic analytics', { concurrency: 1 }, () => {
   async function withApp(run: (base: string) => Promise<void>) {
     const app = express();
     app.use(createTrafficMiddleware());
+    app.use(createTrafficAssetMiddleware());
     app.get('/', (_req, res) => res.type('html').send('<html><body>home</body></html>'));
     app.get('/docs', (_req, res) => res.type('html').send('<html><body>docs</body></html>'));
     app.post('/docs', (_req, res) => res.type('html').send('<html><body>posted</body></html>'));
     app.get('/console/traffic', (_req, res) => res.type('html').send('<html>console</html>'));
     app.get('/missing', (_req, res) => res.status(404).type('html').send('<html>404</html>'));
     app.get('/style.css', (_req, res) => res.type('css').send('body{}'));
+    app.get('/assets/app.js', (_req, res) => res.type('js').send('console.log(1);'));
     app.get('/api/ping', (_req, res) => res.json({ ok: true }));
     app.use('/api', createAuthMiddleware({ openMode: false, operatorKey: OPERATOR_KEY }));
     app.use('/api', createApiRouter({ openMode: false }));
@@ -233,7 +289,11 @@ describe('traffic analytics', { concurrency: 1 }, () => {
 
     await withApp(async (base) => {
       const human = await fetch(`${base}/docs`, {
-        headers: { 'User-Agent': HUMAN_UA, Referer: 'https://news.ycombinator.com/item?id=1' },
+        headers: {
+          'User-Agent': HUMAN_UA,
+          Referer: 'https://news.ycombinator.com/item?id=1',
+          ...BROWSER_NAV_HEADERS,
+        },
       });
       assert.equal(human.status, 200);
       const bot = await fetch(`${base}/docs`, { headers: { 'User-Agent': GPTBOT_UA } });
@@ -306,6 +366,68 @@ describe('traffic analytics', { concurrency: 1 }, () => {
       .get() as { path: string } | undefined;
     assert.ok(row, 'original path is recorded, not the rewritten /index.html');
     assert.equal(row!.path, '/rewritten-check');
+  });
+
+  test('UA-spoofing automation stays suspicious until it loads browser assets', async () => {
+    resetVerifiedVisitorsForTest();
+    const day = trafficDayKey();
+    const spoofIp = '203.0.113.77';
+    const visitorHash = trafficVisitorHash(day, spoofIp, HUMAN_UA);
+    const rowFor = () =>
+      getDb()
+        .prepare(
+          `SELECT ua_class, evidence, browser_verified FROM page_views
+           WHERE day = ? AND visitor_hash = ? AND path = '/docs'
+           ORDER BY id DESC LIMIT 1`
+        )
+        .get(day, visitorHash) as
+        | { ua_class: string; evidence: number; browser_verified: number }
+        | undefined;
+
+    const before = getTrafficSummary(7);
+
+    await withApp(async (base) => {
+      const headers = { 'User-Agent': HUMAN_UA, 'X-Forwarded-For': spoofIp };
+      const spoof = await fetch(`${base}/docs`, { headers });
+      assert.equal(spoof.status, 200);
+    });
+
+    const suspiciousRow = rowFor();
+    assert.ok(suspiciousRow, 'spoofed request is recorded');
+    assert.equal(suspiciousRow!.ua_class, 'suspicious');
+    assert.ok(suspiciousRow!.evidence <= 2, 'script defaults carry almost no browser evidence');
+    assert.equal(suspiciousRow!.browser_verified, 0);
+
+    const afterSpoof = getTrafficSummary(7);
+    assert.equal(afterSpoof.totals.suspiciousPv - before.totals.suspiciousPv, 1);
+    assert.equal(afterSpoof.totals.humanPv - before.totals.humanPv, 0);
+    assert.equal(afterSpoof.totals.botPv - before.totals.botPv, 1);
+    const suspectedEntry = afterSpoof.crawlers.find((c) => c.name === 'suspected-bot');
+    assert.ok(suspectedEntry && suspectedEntry.hits >= 1);
+
+    // Loading the JS bundle upgrades the same day|ip|ua visitor to human.
+    await withApp(async (base) => {
+      const headers = { 'User-Agent': HUMAN_UA, 'X-Forwarded-For': spoofIp };
+      const asset = await fetch(`${base}/assets/app.js`, { headers });
+      assert.equal(asset.status, 200);
+    });
+    const upgraded = rowFor();
+    assert.equal(upgraded!.ua_class, 'human');
+    assert.equal(upgraded!.browser_verified, 1);
+
+    // A follow-up page view from the verified visitor stays human even if assets are cached.
+    await withApp(async (base) => {
+      const headers = { 'User-Agent': HUMAN_UA, 'X-Forwarded-For': spoofIp };
+      const next = await fetch(`${base}/docs`, { headers });
+      assert.equal(next.status, 200);
+    });
+    const verifiedRow = rowFor();
+    assert.equal(verifiedRow!.ua_class, 'human');
+    assert.equal(verifiedRow!.browser_verified, 1);
+
+    const afterVerify = getTrafficSummary(7);
+    assert.equal(afterVerify.totals.suspiciousPv, before.totals.suspiciousPv);
+    assert.equal(afterVerify.totals.humanPv - before.totals.humanPv, 2);
   });
 
   test('GET /api/admin/traffic is admin-only and validates days', async () => {

@@ -201,8 +201,15 @@ paths:
       description: >
         Aggregated page-view statistics recorded by this node for public HTML pages
         (Wire SSR and public SPA pages). Console, API, MCP, static assets and machine
-        surfaces are excluded. Crawlers/bots are counted separately from humans.
-        No raw IP is stored; UV uses a daily-rotating visitor hash.
+        surfaces are excluded. Humans are classified by browser navigation-header
+        evidence (Accept: text/html, Accept-Language, Accept-Encoding, Sec-Fetch-*,
+        Upgrade-Insecure-Requests), not by User-Agent alone: browser-like UAs without
+        that evidence are counted as `suspicious` (excluded from humanPv/humanUv,
+        included in botPv, exposed as totals.suspiciousPv / today.suspiciousPv and
+        listed as `suspected-bot` in crawlers). When the same day|ip|ua loads a JS/CSS
+        bundle, its rows are upgraded to human (browser_verified=1). Crawlers/bots
+        are counted separately from humans. No raw IP is stored; UV uses a
+        daily-rotating visitor hash.
       parameters:
         - name: days
           in: query

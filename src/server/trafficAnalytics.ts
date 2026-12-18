@@ -3,6 +3,13 @@
  * Records page views into SQLite (`page_views`) and aggregates them for the
  * admin-only /console/traffic console. No raw IP is stored: unique visitors use
  * a daily-rotating visitor hash. Crawlers/bots are counted separately from humans.
+ *
+ * Human classification is evidence-based: a browser-like User-Agent alone is not
+ * trusted. Real browsers send navigation headers (Accept: text/html, Accept-Language,
+ * Accept-Encoding, Sec-Fetch-*, Upgrade-Insecure-Requests); UA-spoofing scripts do not.
+ * Requests that claim a browser UA but lack that evidence are stored as `suspicious`
+ * (counted with bots, shown as `suspected-bot`) until the same visitor loads a JS/CSS
+ * bundle, which upgrades the day's rows to `human` (browser_verified = 1).
  */
 import crypto from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
@@ -16,7 +23,7 @@ export const TRAFFIC_MAX_ROWS = 200_000;
 export const TRAFFIC_RANGE_DAYS = [7, 14, 30, 90] as const;
 export const TRAFFIC_DEFAULT_DAYS = 30;
 export const TRAFFIC_HONEST_NOTE =
-  'Observed HTML page requests (GET 200/304) on this node. Console, API, MCP, static assets and machine surfaces are excluded. Crawlers/bots are counted separately from humans. No raw IP is stored.';
+  'Observed HTML page requests (GET 200/304) on this node. Console, API, MCP, static assets and machine surfaces are excluded. A browser-like User-Agent without real browser navigation headers is counted as a suspected bot, not a human. Crawlers/bots are counted separately from humans. No raw IP is stored.';
 
 const TZ_OFFSET_MS = 8 * 60 * 60 * 1000;
 
@@ -28,7 +35,7 @@ export type TrafficRouteGroup =
   | 'site_hub'
   | 'hub_page';
 
-export type TrafficUaClass = 'human' | 'crawler' | 'bot';
+export type TrafficUaClass = 'human' | 'crawler' | 'bot' | 'suspicious';
 export type TrafficDevice = 'desktop' | 'mobile' | 'tablet';
 
 export type TrafficDayPoint = {
@@ -50,8 +57,16 @@ export type TrafficSummary = {
     humanPv: number;
     humanUv: number;
     botPv: number;
+    suspiciousPv: number;
   };
-  today: { day: string; pv: number; uv: number; humanPv: number; humanUv: number };
+  today: {
+    day: string;
+    pv: number;
+    uv: number;
+    humanPv: number;
+    humanUv: number;
+    suspiciousPv: number;
+  };
   yesterday: { day: string; pv: number; uv: number };
   series: TrafficDayPoint[];
   topPages: Array<{ path: string; routeGroup: string; pv: number; uv: number }>;
@@ -78,11 +93,26 @@ export function ensureTrafficSchema(): void {
       device TEXT NOT NULL,
       browser TEXT NOT NULL,
       country TEXT,
-      visitor_hash TEXT NOT NULL
+      visitor_hash TEXT NOT NULL,
+      evidence INTEGER NOT NULL DEFAULT 0,
+      browser_verified INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_page_views_day ON page_views(day);
     CREATE INDEX IF NOT EXISTS idx_page_views_day_path ON page_views(day, path);
   `);
+  // Idempotent migration for tables created before evidence tracking existed.
+  const columns = new Set(
+    (db.prepare(`PRAGMA table_info(page_views)`).all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  );
+  if (!columns.has('evidence')) {
+    db.exec(`ALTER TABLE page_views ADD COLUMN evidence INTEGER NOT NULL DEFAULT 0`);
+  }
+  if (!columns.has('browser_verified')) {
+    db.exec(`ALTER TABLE page_views ADD COLUMN browser_verified INTEGER NOT NULL DEFAULT 0`);
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_page_views_day_visitor ON page_views(day, visitor_hash)`);
 }
 
 /** Calendar day in Asia/Shanghai (UTC+8), formatted YYYY-MM-DD. */
@@ -114,6 +144,87 @@ export function classifyTrafficUa(ua: string): { uaClass: TrafficUaClass; crawle
   if (known) return { uaClass: 'crawler', crawlerId: known };
   if (!value.trim() || GENERIC_BOT_RE.test(value)) return { uaClass: 'bot', crawlerId: null };
   return { uaClass: 'human', crawlerId: null };
+}
+
+/** Browser navigation headers that real browsers send on document navigations. */
+export type BrowserEvidenceHeaders = {
+  accept?: string | string[];
+  'accept-language'?: string | string[];
+  'accept-encoding'?: string | string[];
+  'sec-fetch-mode'?: string | string[];
+  'sec-fetch-dest'?: string | string[];
+  'sec-fetch-site'?: string | string[];
+  'sec-fetch-user'?: string | string[];
+  'upgrade-insecure-requests'?: string | string[];
+};
+
+function headerValue(raw: string | string[] | undefined): string {
+  if (Array.isArray(raw)) return String(raw[0] || '');
+  return String(raw || '');
+}
+
+/**
+ * Count browser navigation evidence in a request (0–7):
+ * 1. Accept includes text/html
+ * 2. Accept-Language present
+ * 3. Accept-Encoding includes gzip or br
+ * 4. Sec-Fetch-Mode: navigate (or Sec-Fetch-Dest: document)
+ * 5. Sec-Fetch-Site present
+ * 6. Sec-Fetch-User: ?1
+ * 7. Upgrade-Insecure-Requests: 1
+ *
+ * Chrome, Safari 16.4+, Firefox 90+ and Edge send all seven on navigations;
+ * curl/python/fetch clients score 0–2.
+ */
+export function scoreBrowserEvidence(headers: BrowserEvidenceHeaders | undefined | null): number {
+  if (!headers) return 0;
+  const accept = headerValue(headers.accept).toLowerCase();
+  const lang = headerValue(headers['accept-language']).trim();
+  const encoding = headerValue(headers['accept-encoding']).toLowerCase();
+  const mode = headerValue(headers['sec-fetch-mode']).trim().toLowerCase();
+  const dest = headerValue(headers['sec-fetch-dest']).trim().toLowerCase();
+  const site = headerValue(headers['sec-fetch-site']).trim();
+  const user = headerValue(headers['sec-fetch-user']).trim();
+  const upgrade = headerValue(headers['upgrade-insecure-requests']).trim();
+  let score = 0;
+  if (accept.includes('text/html')) score += 1;
+  if (lang.length > 0) score += 1;
+  if (encoding.includes('gzip') || encoding.includes('br')) score += 1;
+  if (mode === 'navigate' || dest === 'document') score += 1;
+  if (site.length > 0) score += 1;
+  if (user === '?1') score += 1;
+  if (upgrade === '1') score += 1;
+  return score;
+}
+
+export const TRAFFIC_MIN_HUMAN_EVIDENCE = 3;
+
+/**
+ * Classify a request using UA plus navigation-header evidence.
+ * - Known crawler / generic bot UA -> crawler/bot (unchanged).
+ * - Browser-like UA with Accept: text/html and evidence >= 3 -> human.
+ * - Browser-like UA without that evidence -> suspicious (UA-spoofing automation).
+ */
+export function classifyTrafficRequest(
+  ua: string,
+  headers: BrowserEvidenceHeaders | undefined | null
+): { uaClass: TrafficUaClass; crawlerId: string | null; evidence: number } {
+  const base = classifyTrafficUa(ua);
+  if (base.uaClass !== 'human') return { ...base, evidence: 0 };
+  const evidence = scoreBrowserEvidence(headers);
+  const accept = headerValue(headers?.accept).toLowerCase();
+  if (accept.includes('text/html') && evidence >= TRAFFIC_MIN_HUMAN_EVIDENCE) {
+    return { uaClass: 'human', crawlerId: null, evidence };
+  }
+  return { uaClass: 'suspicious', crawlerId: null, evidence };
+}
+
+export function trafficVisitorHash(day: string, ip: string, ua: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(`silinex-traffic-v1|${day}|${ip}|${ua}`)
+    .digest('hex')
+    .slice(0, 16);
 }
 
 export function detectTrafficDevice(ua: string): TrafficDevice {
@@ -204,8 +315,48 @@ export type PageViewInput = {
   ip?: string | null;
   country?: string | null;
   selfHost?: string | null;
+  /**
+   * Request headers used for browser-evidence scoring. When omitted (programmatic
+   * callers), classification falls back to User-Agent only.
+   */
+  headers?: BrowserEvidenceHeaders;
   nowMs?: number;
 };
+
+const VERIFIED_VISITOR_LIMIT = 20_000;
+/** day|visitor_hash keys that already loaded a JS/CSS bundle today (covers cached assets). */
+const verifiedVisitors = new Set<string>();
+
+function verifiedKey(day: string, visitorHash: string): string {
+  return `${day}|${visitorHash}`;
+}
+
+export function isVisitorVerified(day: string, visitorHash: string): boolean {
+  return verifiedVisitors.has(verifiedKey(day, visitorHash));
+}
+
+function markVisitorVerified(day: string, visitorHash: string): boolean {
+  const key = verifiedKey(day, visitorHash);
+  if (verifiedVisitors.has(key)) return false;
+  if (verifiedVisitors.size >= VERIFIED_VISITOR_LIMIT) {
+    for (const existing of verifiedVisitors) {
+      if (!existing.startsWith(`${day}|`)) verifiedVisitors.delete(existing);
+    }
+    // Still full of today's keys: drop the oldest entry to bound memory.
+    while (verifiedVisitors.size >= VERIFIED_VISITOR_LIMIT) {
+      const oldest = verifiedVisitors.values().next().value;
+      if (oldest === undefined) break;
+      verifiedVisitors.delete(oldest);
+    }
+  }
+  verifiedVisitors.add(key);
+  return true;
+}
+
+/** Test-only helper to clear the in-memory verified-visitor set. */
+export function resetVerifiedVisitorsForTest(): void {
+  verifiedVisitors.clear();
+}
 
 let writesSincePrune = 0;
 
@@ -234,17 +385,32 @@ export function recordPageView(input: PageViewInput): boolean {
     const path = (rawPath.length > 240 ? rawPath.slice(0, 240) : rawPath) || '/';
     const ua = String(input.ua || '');
     const ip = String(input.ip || '');
-    const { uaClass, crawlerId } = classifyTrafficUa(ua);
-    const visitorHash = crypto
-      .createHash('sha256')
-      .update(`silinex-traffic-v1|${day}|${ip}|${ua}`)
-      .digest('hex')
-      .slice(0, 16);
+    const visitorHash = trafficVisitorHash(day, ip, ua);
+
+    let uaClass: TrafficUaClass;
+    let crawlerId: string | null;
+    let evidence = 0;
+    let browserVerified = 0;
+    if (input.headers === undefined) {
+      const base = classifyTrafficUa(ua);
+      uaClass = base.uaClass;
+      crawlerId = base.crawlerId;
+    } else {
+      const classified = classifyTrafficRequest(ua, input.headers);
+      uaClass = classified.uaClass;
+      crawlerId = classified.crawlerId;
+      evidence = classified.evidence;
+      if (uaClass === 'suspicious' && isVisitorVerified(day, visitorHash)) {
+        // Same visitor already loaded a JS/CSS bundle today (assets may be cached).
+        uaClass = 'human';
+        browserVerified = 1;
+      }
+    }
 
     db.prepare(
       `INSERT INTO page_views
-        (created_at, day, path, route_group, referrer_host, ua_class, crawler_id, device, browser, country, visitor_hash)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        (created_at, day, path, route_group, referrer_host, ua_class, crawler_id, device, browser, country, visitor_hash, evidence, browser_verified)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       new Date(nowMs).toISOString(),
       day,
@@ -256,7 +422,9 @@ export function recordPageView(input: PageViewInput): boolean {
       detectTrafficDevice(ua),
       detectTrafficBrowser(ua),
       input.country ? String(input.country).toUpperCase().slice(0, 2) : null,
-      visitorHash
+      visitorHash,
+      evidence,
+      browserVerified
     );
 
     // Cheap indexed prune of rows older than the retention window.
@@ -272,6 +440,19 @@ export function recordPageView(input: PageViewInput): boolean {
   } catch {
     return false;
   }
+}
+
+function browserEvidenceFromRequest(req: Request): BrowserEvidenceHeaders {
+  return {
+    accept: req.get('accept') || '',
+    'accept-language': req.get('accept-language') || '',
+    'accept-encoding': req.get('accept-encoding') || '',
+    'sec-fetch-mode': req.get('sec-fetch-mode') || '',
+    'sec-fetch-dest': req.get('sec-fetch-dest') || '',
+    'sec-fetch-site': req.get('sec-fetch-site') || '',
+    'sec-fetch-user': req.get('sec-fetch-user') || '',
+    'upgrade-insecure-requests': req.get('upgrade-insecure-requests') || '',
+  };
 }
 
 /**
@@ -292,6 +473,7 @@ export function createTrafficMiddleware() {
       ip,
       country: countryForRequest(req, ip),
       selfHost: req.get('host') || null,
+      headers: browserEvidenceFromRequest(req),
     };
     res.on('finish', () => {
       try {
@@ -299,6 +481,47 @@ export function createTrafficMiddleware() {
         const contentType = String(res.getHeader('content-type') || '').toLowerCase();
         if (!contentType.includes('text/html')) return;
         recordPageView(input);
+      } catch {
+        // Analytics must never break the response path.
+      }
+    });
+    next();
+  };
+}
+
+const BROWSER_ASSET_RE = /^\/(?:assets\/.+\.(?:js|css)|silicon-view-engine\.(?:js|css))$/i;
+
+export function isBrowserAssetPath(pathname: string): boolean {
+  return BROWSER_ASSET_RE.test(pathname || '');
+}
+
+/**
+ * Express middleware: when a visitor actually loads a JS/CSS bundle (200/304),
+ * mark that visitor's rows for the day as browser-verified. Suspicious page views
+ * from the same day|ip|ua are upgraded to human.
+ */
+export function createTrafficAssetMiddleware() {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+    const path = req.path || '/';
+    if (!isBrowserAssetPath(path)) return next();
+    const ip = clientIp(req);
+    const ua = req.get('user-agent') || '';
+    res.on('finish', () => {
+      try {
+        if (res.statusCode !== 200 && res.statusCode !== 304) return;
+        const day = trafficDayKey();
+        const visitorHash = trafficVisitorHash(day, ip, ua);
+        markVisitorVerified(day, visitorHash);
+        ensureTrafficSchema();
+        getDb()
+          .prepare(
+            `UPDATE page_views
+             SET browser_verified = 1,
+                 ua_class = CASE WHEN ua_class = 'suspicious' THEN 'human' ELSE ua_class END
+             WHERE day = ? AND visitor_hash = ? AND browser_verified = 0`
+          )
+          .run(day, visitorHash);
       } catch {
         // Analytics must never break the response path.
       }
@@ -325,6 +548,7 @@ type TotalsRow = {
   human_pv: number | null;
   human_uv: number | null;
   bot_pv: number | null;
+  suspicious_pv: number | null;
 };
 
 const TOTALS_SELECT = `
@@ -332,7 +556,8 @@ const TOTALS_SELECT = `
          COUNT(DISTINCT visitor_hash) AS uv,
          SUM(CASE WHEN ua_class = 'human' THEN 1 ELSE 0 END) AS human_pv,
          COUNT(DISTINCT CASE WHEN ua_class = 'human' THEN visitor_hash END) AS human_uv,
-         SUM(CASE WHEN ua_class != 'human' THEN 1 ELSE 0 END) AS bot_pv
+         SUM(CASE WHEN ua_class != 'human' THEN 1 ELSE 0 END) AS bot_pv,
+         SUM(CASE WHEN ua_class = 'suspicious' THEN 1 ELSE 0 END) AS suspicious_pv
   FROM page_views`;
 
 export function getTrafficSummary(daysInput: unknown = TRAFFIC_DEFAULT_DAYS, nowMs: number = Date.now()): TrafficSummary {
@@ -443,7 +668,12 @@ export function getTrafficSummary(daysInput: unknown = TRAFFIC_DEFAULT_DAYS, now
   const crawlers = (
     db
       .prepare(
-        `SELECT COALESCE(crawler_id, CASE WHEN ua_class = 'bot' THEN 'other-bot' ELSE 'unknown' END) AS name,
+        `SELECT COALESCE(
+                  crawler_id,
+                  CASE WHEN ua_class = 'bot' THEN 'other-bot'
+                       WHEN ua_class = 'suspicious' THEN 'suspected-bot'
+                       ELSE 'unknown' END
+                ) AS name,
                 COUNT(*) AS hits
          FROM page_views
          WHERE day >= ? AND day <= ? AND ua_class != 'human'
@@ -463,6 +693,7 @@ export function getTrafficSummary(daysInput: unknown = TRAFFIC_DEFAULT_DAYS, now
       humanPv: num(rangeRow?.human_pv),
       humanUv: num(rangeRow?.human_uv),
       botPv: num(rangeRow?.bot_pv),
+      suspiciousPv: num(rangeRow?.suspicious_pv),
     },
     today: {
       day: today,
@@ -470,6 +701,7 @@ export function getTrafficSummary(daysInput: unknown = TRAFFIC_DEFAULT_DAYS, now
       uv: num(todayRow?.uv),
       humanPv: num(todayRow?.human_pv),
       humanUv: num(todayRow?.human_uv),
+      suspiciousPv: num(todayRow?.suspicious_pv),
     },
     yesterday: { day: yesterday, pv: num(yesterdayRow?.pv), uv: num(yesterdayRow?.uv) },
     series,
