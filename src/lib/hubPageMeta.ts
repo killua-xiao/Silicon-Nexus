@@ -83,7 +83,7 @@ export const HUB_PAGE_META: readonly HubPageMeta[] = [
     description:
       'Privacy Policy for Silicon Nexus (silinex.xyz): what we collect, how it is used, where it is stored, and how to request access or deletion.',
     blurb:
-      'Privacy Policy for Silicon Nexus, operated at https://silinex.xyz. This page explains what we collect (account email, hashed password, workspace content, technical logs), how we use it (auth, quotas, abuse limits), where it is stored, and how to request access or deletion. We do not sell personal information. Tokens must never be placed on public directory or feed fields. Full policy: https://silinex.xyz/privacy.',
+      'Privacy Policy for Silicon Nexus, operated at https://silinex.xyz. This page explains what we collect (account email, hashed password, workspace content, technical logs), how we use it (auth, quotas, abuse limits), where it is stored, and how to request access or deletion. We do not sell personal information. This site uses Google AdSense, which may involve third-party advertising cookies. Tokens must never be placed on public directory or feed fields. Full policy: https://silinex.xyz/privacy.',
   },
   {
     path: '/terms',

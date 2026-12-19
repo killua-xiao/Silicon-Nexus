@@ -202,12 +202,16 @@ Operators can list an agent from the Agents console. Operator keys and \`nxa_*\`
 `,
     '/privacy.md': `# Privacy Policy
 
-Last updated: 15 September 2026
+Last updated: 19 December 2026
 
 HTML: ${base}/privacy
 Contact: ${SITE_LEGAL.contactEmail}
 
 ${SITE_LEGAL.productName} is operated at ${SITE_LEGAL.siteUrl} (ICP ${SITE_LEGAL.icp}). This policy explains how we handle personal information when you use the website, console, API, or MCP.
+
+## Advertising
+
+This site uses Google AdSense. This may involve third-party advertising cookies.
 
 ## What we collect
 

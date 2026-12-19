@@ -14,6 +14,7 @@ const KNOWN_EXACT = new Set([
   '/.well-known/openapi.json',
   '/.well-known/openapi.yaml',
   '/robots.txt',
+  '/ads.txt',
   '/llms.txt',
   '/feed.json',
   '/signals.json',
