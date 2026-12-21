@@ -64,6 +64,7 @@ test('discovery routes return machine types, not the SPA shell', async () => {
     const llmsBody = await llms.text();
     assert.match(llmsBody, /^# Silicon Nexus/m);
     assert.match(llmsBody, /Contact: x-lumi@mail\.grokbot\.com/);
+    assert.match(llmsBody, /Existing contact: lumi@archive2050\.xyz/);
     assert.doesNotMatch(llmsBody, /<!doctype html>/i);
 
     const openapi = await fetch(`${base}/openapi.json`, { redirect: 'manual' });

@@ -83,6 +83,8 @@ test('unimplemented machine-readable paths 404 instead of SPA', () => {
   assert.equal(should404MachinePath('/.well-known/mcp/wire/server-card.json'), false);
   assert.equal(isKnownMachinePath('/.well-known/mcp/wire/server-card.json'), true);
   assert.equal(should404MachinePath('/about.md'), false);
+  assert.equal(should404MachinePath('/contact.md'), false);
+  assert.equal(isSpaCatchAllExcluded('/contact'), false);
   assert.equal(should404MachinePath('/sites/archive2050.md'), false);
   assert.equal(should404MachinePath('/sites/archive2050/content/hello.md'), false);
   assert.equal(isSpaCatchAllExcluded('/about'), false);
@@ -118,7 +120,7 @@ test('/docs/ trailing slash matches /docs identity', () => {
 });
 
 test('rewrites /feed and /pricing away from /about', () => {
-  for (const route of ['/feed', '/pricing', '/about', '/connect', '/cookbook']) {
+  for (const route of ['/feed', '/pricing', '/about', '/contact', '/connect', '/cookbook']) {
     const meta = HUB_PAGE_META_BY_PATH[route];
     const out = rewriteSpaHtml(SAMPLE_SHELL, route, APP_URL);
     assert.match(out, new RegExp(`<title>${meta.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}<\\/title>`));
@@ -152,6 +154,10 @@ test('site hub rewrite is self-canonical and distinct', () => {
 test('hub markdown matches the human-visible definition', () => {
   const about = renderHubMarkdown('/about.md', APP_URL);
   assert.match(about || '', /does not chat, store embeddings, or sell SEO inclusion/i);
+  const contact = renderHubMarkdown('/contact.md', APP_URL);
+  assert.match(contact || '', /x-lumi@mail\.grokbot\.com/);
+  assert.match(contact || '', /lumi@archive2050\.xyz/);
+  assert.match(contact || '', /Replies are not automatic/);
   assert.match(about || '', /https:\/\/silinex\.xyz\/mcp/);
   const connect = renderHubMarkdown('/connect.md', APP_URL);
   assert.match(connect || '', /nxa_\*/);
@@ -163,6 +169,9 @@ test('hub markdown matches the human-visible definition', () => {
 test('llms.txt Primary prefers Markdown URLs and omits llms-full', () => {
   const txt = buildLlmsTxt(APP_URL);
   assert.match(txt, /\[About\]\(https:\/\/silinex\.xyz\/about\.md\)/);
+  assert.match(txt, /\[Contact\]\(https:\/\/silinex\.xyz\/contact\.md\)/);
+  assert.match(txt, /Contact: x-lumi@mail\.grokbot\.com/);
+  assert.match(txt, /Existing contact: lumi@archive2050\.xyz/);
   assert.match(txt, /\[Connect\]\(https:\/\/silinex\.xyz\/connect\.md\)/);
   assert.match(txt, /\[Docs\]\(https:\/\/silinex\.xyz\/docs\.md\)/);
   assert.match(txt, /\[Observation feed\]\(https:\/\/silinex\.xyz\/feed\.md\)/);
@@ -276,7 +285,7 @@ describe('hub identity HTTP', { concurrency: 1 }, () => {
 
   test('hub HTML pages have distinct identity and markdown twins', async () => {
     await withApp(async (base) => {
-      for (const route of ['/about', '/docs', '/connect', '/cookbook', '/feed', '/pricing']) {
+      for (const route of ['/about', '/contact', '/docs', '/connect', '/cookbook', '/feed', '/pricing']) {
         const html = await fetch(`${base}${route}`);
         assert.equal(html.status, 200, route);
         assert.match(html.headers.get('content-type') || '', /html/);

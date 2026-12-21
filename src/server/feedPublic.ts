@@ -56,6 +56,7 @@ Allow: /directory
 Allow: /sites/
 Allow: /connect
 Allow: /about
+Allow: /contact
 Allow: /docs
 Allow: /.well-known/
 Allow: /api/og
@@ -112,6 +113,8 @@ export function buildLlmsTxt(
 This site publishes machine-readable discovery documents for AI crawlers and agent runtimes.
 
 Contact: ${SITE_LEGAL.contactEmail}
+Existing contact: ${SITE_LEGAL.existingContactEmail}
+Contact page: ${base}/contact
 
 ## Silicon News Wire
 - [Home (SSR)](${base}/): Wire list
@@ -144,6 +147,7 @@ Entity hubs: \`/entity/{slug}\` (+ \`.json\` / \`.md\`). Dynamic OG cards: \`/ap
 
 ## Primary
 - [About](${base}/about.md): What the hub does, and what it does not
+- [Contact](${base}/contact.md): Customer-service address; a person reviews mail
 - [Connect](${base}/connect.md): Cursor, Claude, and remote MCP
 - [Cookbook](${base}/cookbook.md): Body write/search and continuity handoff/assume
 - [Docs](${base}/docs.md): API quickstart
@@ -205,6 +209,7 @@ export function buildSitemapXml(
   const staticUrls = [
     '',
     '/about',
+    '/contact',
     '/connect',
     '/cookbook',
     '/directory',
@@ -254,6 +259,7 @@ export function buildGeoSitemapXml(appUrl: string): string {
   const paths = [
     { path: '/', priority: '1.0' },
     { path: '/about', priority: '0.9' },
+    { path: '/contact', priority: '0.6' },
     { path: '/connect', priority: '0.9' },
     { path: '/cookbook', priority: '0.8' },
     { path: '/docs', priority: '0.8' },

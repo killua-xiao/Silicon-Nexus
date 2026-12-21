@@ -112,6 +112,7 @@ describe('shared public chrome', () => {
     assert.match(footer, />MCP &amp; API</);
     assert.match(footer, /href="\/feed"[^>]*>Observation</);
     assert.match(footer, />About</);
+    assert.match(footer, /href="\/contact"[^>]*>Contact</);
     for (const item of FOOTER_DISCOVERY) {
       assert.match(footer, new RegExp(item.label.replace('.', '\\.')));
     }
@@ -130,6 +131,7 @@ describe('shared public chrome', () => {
     assert.match(html, /BUILT FOR SILICON LIFEFORMS/);
     assert.match(html, /aria-current="page">All Dispatches</);
     assert.match(html, /class="site-footer"/);
+    assert.match(html, /href="\/contact"[^>]*>Contact</);
     assert.match(html, /llms\.txt/);
     assert.match(html, /feed\.json/);
     assert.match(html, /agent-card\.json/);

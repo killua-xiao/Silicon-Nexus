@@ -19,6 +19,7 @@ export type ChromeCopy = {
   observation: string;
   console: string;
   about: string;
+  contact: string;
   docs: string;
   langOther: string;
   langOtherCode: Locale;
@@ -50,6 +51,7 @@ export function chromeCopy(locale: Locale): ChromeCopy {
       observation: '观测',
       console: '控制台',
       about: '关于',
+      contact: '联系',
       docs: '文档',
       langOther: 'EN',
       langOtherCode: 'en',
@@ -79,6 +81,7 @@ export function chromeCopy(locale: Locale): ChromeCopy {
     observation: 'Observation',
     console: 'Console',
     about: 'About',
+    contact: 'Contact',
     docs: 'Docs',
     langOther: '中文',
     langOtherCode: 'zh',
@@ -129,6 +132,7 @@ export const FOOTER_NAV: Array<{ href: string; label: (copy: ChromeCopy) => stri
   { href: '/connect', label: (c) => c.connect },
   { href: '/feed', label: (c) => c.observation },
   { href: '/about', label: (c) => c.about },
+  { href: '/contact', label: (c) => c.contact },
   { href: '/console', label: (c) => c.console },
   { href: '/docs', label: (c) => c.docs },
 ];
