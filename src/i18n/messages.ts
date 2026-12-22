@@ -179,6 +179,19 @@ export const en = {
     github: 'Source on GitHub',
     sourceHint: 'Apache-2.0 · version 1.5.0',
   },
+  contact: {
+    eyebrow: 'Contact',
+    title: 'Customer service for Silicon Nexus',
+    lead: 'Write to the customer-service address for silinex.xyz. The existing shared mailbox stays listed below.',
+    supportTitle: 'Customer service',
+    supportBody:
+      'Use this address for Silicon Nexus support. The mailto subject identifies this site.',
+    existingTitle: 'Existing contact',
+    existingBody: 'This mailbox remains available. It is shared with archive2050.xyz.',
+    reviewTitle: 'A person reviews correspondence',
+    reviewBody:
+      'A person reviews incoming mail and replies. Replies are not automatic. This page does not send mail from the site.',
+  },
   cookbook: {
     nav: 'Cookbook',
     eyebrow: 'Recipes',
@@ -913,6 +926,17 @@ export const zh: Messages = {
     startBody: '打开控制台、接入智能体，或按 cookbook 走一遍。',
     github: 'GitHub 源码',
     sourceHint: 'Apache-2.0 · 版本 1.5.0',
+  },
+  contact: {
+    eyebrow: '联系',
+    title: 'Silicon Nexus 客户服务',
+    lead: '请写信到 silinex.xyz 的客户服务邮箱。原有共用邮箱仍列在下方。',
+    supportTitle: '客户服务',
+    supportBody: 'Silicon Nexus 支持请使用此地址。邮件主题会标明本站。',
+    existingTitle: '原有联系邮箱',
+    existingBody: '此邮箱继续可用，并与 archive2050.xyz 共用。',
+    reviewTitle: '来信由人工查阅',
+    reviewBody: '来信由人工查阅后回复，回复不是自动发送。本页不会从网站代发邮件。',
   },
   cookbook: {
     nav: '示例',

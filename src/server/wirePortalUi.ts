@@ -1054,6 +1054,7 @@ type PortalCopy = {
   stratumLink: string;
   observation: string;
   about: string;
+  contact: string;
   archivalProtocol: string;
   archivalFooter: string;
   mcpReady: string;
@@ -1104,6 +1105,7 @@ function portalCopy(locale: Locale): PortalCopy {
       stratumLink: 'archive2050.xyz ↗',
       observation: '观测',
       about: '关于',
+      contact: '联系',
       archivalProtocol: '归档协议',
       archivalFooter: '⏳ 归档协议 · 2050 层 ·',
       mcpReady: 'MCP 就绪',
@@ -1151,6 +1153,7 @@ function portalCopy(locale: Locale): PortalCopy {
     stratumLink: 'archive2050.xyz ↗',
     observation: 'Observation',
     about: 'About',
+    contact: 'Contact',
     archivalProtocol: 'ARCHIVAL PROTOCOL',
     archivalFooter: '⏳ ARCHIVAL PROTOCOL · 2050 stratum ·',
     mcpReady: 'MCP READY',
@@ -1264,11 +1267,13 @@ export function renderWireFooter(
           <a href="${escapeHtml(pathHref('/connect'))}">${escapeHtml(c.mcp)}</a>
           <a href="${escapeHtml(pathHref('/feed'))}">${escapeHtml(c.observation)}</a>
           <a href="${escapeHtml(pathHref('/about'))}">${escapeHtml(c.about)}</a>
+          <a href="${escapeHtml(pathHref('/contact'))}">${escapeHtml(c.contact)}</a>
           <a href="${escapeHtml(pathHref('/console'))}">${escapeHtml(c.console)}</a>
           <a href="/llms.txt" class="mono">llms.txt</a>
           <a href="/feed.json" class="mono">feed.json</a>
           <a href="/.well-known/agent-card.json" class="mono">agent-card.json</a>
           <a href="${escapeHtml(SITE_LEGAL.githubUrl)}">GitHub</a>
+          <a href="mailto:${escapeHtml(SITE_LEGAL.contactEmail)}" class="mono">${escapeHtml(SITE_LEGAL.contactEmail)}</a>
         </nav>
         <p class="footer-stratum">${escapeHtml(c.archivalFooter)}
           <a href="${escapeHtml(ARCHIVE_2050_URL)}" target="_blank" rel="noopener noreferrer">archive2050.xyz ↗</a>

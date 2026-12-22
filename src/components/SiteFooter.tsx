@@ -33,6 +33,9 @@ export function SiteFooter() {
           <a href={SITE_LEGAL.githubUrl} target="_blank" rel="noreferrer">
             GitHub
           </a>
+          <a href={`mailto:${SITE_LEGAL.contactEmail}`} className="mono">
+            {SITE_LEGAL.contactEmail}
+          </a>
         </nav>
         <p className="footer-stratum">
           {c.archivalFooter}{' '}

@@ -19,6 +19,7 @@ const KNOWN_EXACT = new Set([
   '/feed.json',
   '/signals.json',
   '/about.md',
+  '/contact.md',
   '/docs.md',
   '/connect.md',
   '/cookbook.md',
@@ -29,7 +30,7 @@ const KNOWN_EXACT = new Set([
   '/terms.md',
 ]);
 
-const HUB_MD = /^\/(about|docs|connect|cookbook|feed|pricing|directory|privacy|terms)\.md$/i;
+const HUB_MD = /^\/(about|contact|docs|connect|cookbook|feed|pricing|directory|privacy|terms)\.md$/i;
 const WIRE_TWIN = /^\/wire\/[^/]+\.(json|md)$/i;
 const ENTITY_TWIN = /^\/entity\/[^/]+\.(json|md)$/i;
 const TOPIC_JSON = /^\/topic\/[^/]+\.json$/i;
