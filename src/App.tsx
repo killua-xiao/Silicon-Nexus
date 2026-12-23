@@ -20,6 +20,7 @@ import { ResetPage } from './pages/ResetPage';
 import { DirectoryPage } from './pages/DirectoryPage';
 import { FeedPage } from './pages/FeedPage';
 import { LegalPage } from './pages/LegalPage';
+import { ContactPage } from './pages/ContactPage';
 import { SiteHubPage } from './pages/SiteHubPage';
 
 export default function App() {
@@ -38,6 +39,7 @@ export default function App() {
             <Route path="/pricing" element={<PricingPage />} />
             <Route path="/privacy" element={<LegalPage />} />
             <Route path="/terms" element={<LegalPage />} />
+            <Route path="/contact" element={<ContactPage />} />
             <Route path="/verify" element={<VerifyPage />} />
             <Route path="/reset" element={<ResetPage />} />
             <Route path="/directory" element={<DirectoryPage />} />

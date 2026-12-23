@@ -49,6 +49,16 @@ Public homepage is **Silicon News Wire** — the same facts in HTML, JSON, and M
 - Hosted list prices: Free; Starter ${STARTER}; Pro ${PRO}; Business ${BUSINESS} per month. USD and CNY are independent lists, not a live FX rate. Card checkout is off — email ${SITE_LEGAL.contactEmail} to upgrade.
 - One Node process and SQLite WAL. Multi-replica is not supported yet.
 `,
+    '/contact.md': `# Contact Silicon Nexus
+
+HTML: ${base}/contact
+
+Customer service: ${SITE_LEGAL.supportEmail}
+Mailto: mailto:${SITE_LEGAL.supportEmail}?subject=${encodeURIComponent(SITE_LEGAL.supportSubject)}
+Existing contact: ${SITE_LEGAL.contactEmail}
+
+A person reviews correspondence. Replies are not automatic. This page does not send mail from the site.
+`,
     '/docs.md': `# API quickstart
 
 Pass Operator Key or Agent Token via \`Authorization: Bearer\` or \`X-API-Key\`. Full contract: ${base}/openapi.yaml

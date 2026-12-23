@@ -28,6 +28,7 @@ export function sendMachine404(res: Response, pathname: string): void {
 export function registerHubPageRoutes(app: Express, appUrl: string): void {
   const pages = [
     '/about.md',
+    '/contact.md',
     '/docs.md',
     '/connect.md',
     '/cookbook.md',

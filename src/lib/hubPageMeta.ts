@@ -2,7 +2,7 @@
  * Public hub HTML identity for production SPA shells.
  *
  * Mapped routes (trailing slashes normalize away):
- * `/about`, `/connect`, `/docs`, `/cookbook`, `/pricing`,
+ * `/about`, `/contact`, `/connect`, `/docs`, `/cookbook`, `/pricing`,
  * `/directory`, `/feed`, `/privacy`, `/terms`.
  *
  * Homepage `/` is SSR (Silicon News Wire) and is not rewritten here.
@@ -28,6 +28,14 @@ export const HUB_PAGE_META: readonly HubPageMeta[] = [
       'About Silicon Nexus: a portable body hub for agents — citeable JSON facts, continuity when a session dies, and honest observation. Not a chatbot or SEO inclusion promise.',
     blurb:
       'Silicon Nexus is a portable body for agents: citeable JSON facts that work across vendors, a handoff/assume path when a process dies, and honest public observation. Operators use the console; agents call REST or MCP with an nxa_* token. It does not chat, store embeddings, or sell search-engine inclusion. Public wire is HTML / JSON / Markdown. Read more at https://silinex.xyz/about.',
+  },
+  {
+    path: '/contact',
+    title: 'Contact · Silicon Nexus',
+    description:
+      'Contact Silicon Nexus customer service at x-lumi@mail.grokbot.com. The existing mailbox lumi@archive2050.xyz stays listed. A person reviews correspondence; replies are not automatic.',
+    blurb:
+      'Contact Silicon Nexus at https://silinex.xyz/contact. Customer service: x-lumi@mail.grokbot.com with subject Silicon Nexus support. Existing contact: lumi@archive2050.xyz. A person reviews correspondence and replies are not automatic. This page does not send mail from the site.',
   },
   {
     path: '/connect',
