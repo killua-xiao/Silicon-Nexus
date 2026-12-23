@@ -53,9 +53,9 @@ Public homepage is **Silicon News Wire** — the same facts in HTML, JSON, and M
 
 HTML: ${base}/contact
 
-Customer service: ${SITE_LEGAL.contactEmail}
-Mailto: mailto:${SITE_LEGAL.contactEmail}?subject=${encodeURIComponent(SITE_LEGAL.supportSubject)}
-Existing contact: ${SITE_LEGAL.existingContactEmail}
+Customer service: ${SITE_LEGAL.supportEmail}
+Mailto: mailto:${SITE_LEGAL.supportEmail}?subject=${encodeURIComponent(SITE_LEGAL.supportSubject)}
+Existing contact: ${SITE_LEGAL.contactEmail}
 
 A person reviews correspondence. Replies are not automatic. This page does not send mail from the site.
 `,

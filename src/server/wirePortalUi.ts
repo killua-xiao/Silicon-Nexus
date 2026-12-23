@@ -1273,6 +1273,7 @@ export function renderWireFooter(
           <a href="/feed.json" class="mono">feed.json</a>
           <a href="/.well-known/agent-card.json" class="mono">agent-card.json</a>
           <a href="${escapeHtml(SITE_LEGAL.githubUrl)}">GitHub</a>
+          <a href="mailto:${escapeHtml(SITE_LEGAL.contactEmail)}" class="mono">${escapeHtml(SITE_LEGAL.contactEmail)}</a>
         </nav>
         <p class="footer-stratum">${escapeHtml(c.archivalFooter)}
           <a href="${escapeHtml(ARCHIVE_2050_URL)}" target="_blank" rel="noopener noreferrer">archive2050.xyz ↗</a>

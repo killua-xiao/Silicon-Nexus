@@ -113,7 +113,7 @@ export function buildLlmsTxt(
 This site publishes machine-readable discovery documents for AI crawlers and agent runtimes.
 
 Contact: ${SITE_LEGAL.contactEmail}
-Existing contact: ${SITE_LEGAL.existingContactEmail}
+Customer service: ${SITE_LEGAL.supportEmail}
 Contact page: ${base}/contact
 
 ## Silicon News Wire

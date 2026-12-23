@@ -117,6 +117,8 @@ describe('shared public chrome', () => {
       assert.match(footer, new RegExp(item.label.replace('.', '\\.')));
     }
     assert.match(footer, /agent-card\.json/);
+    assert.match(footer, new RegExp(`mailto:${SITE_LEGAL.contactEmail.replace(/[.@]/g, '\\$&')}`));
+    assert.match(footer, new RegExp(SITE_LEGAL.contactEmail.replace(/[.@]/g, '\\$&')));
     assert.match(footer, new RegExp(SITE_LEGAL.icp.replace(/[()]/g, '\\$&')));
   });
 
@@ -132,6 +134,7 @@ describe('shared public chrome', () => {
     assert.match(html, /aria-current="page">All Dispatches</);
     assert.match(html, /class="site-footer"/);
     assert.match(html, /href="\/contact"[^>]*>Contact</);
+    assert.match(html, new RegExp(`mailto:${SITE_LEGAL.contactEmail.replace(/[.@]/g, '\\$&')}`));
     assert.match(html, /llms\.txt/);
     assert.match(html, /feed\.json/);
     assert.match(html, /agent-card\.json/);

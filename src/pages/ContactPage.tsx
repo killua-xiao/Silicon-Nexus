@@ -17,8 +17,8 @@ export function ContactPage() {
           <h2 className="font-mono text-xs uppercase tracking-wider text-wire-blue">{c.supportTitle}</h2>
           <p className="mt-2 text-sm leading-relaxed text-ink-muted">{c.supportBody}</p>
           <p className="mt-4">
-            <a className="font-mono text-sm text-wire-blue hover:underline" href={supportMailto()}>
-              {SITE_LEGAL.contactEmail}
+            <a className="font-mono text-sm text-wire-blue hover:underline" href={supportMailto(SITE_LEGAL.supportEmail)}>
+              {SITE_LEGAL.supportEmail}
             </a>
           </p>
         </article>

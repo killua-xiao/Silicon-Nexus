@@ -170,8 +170,8 @@ test('llms.txt Primary prefers Markdown URLs and omits llms-full', () => {
   const txt = buildLlmsTxt(APP_URL);
   assert.match(txt, /\[About\]\(https:\/\/silinex\.xyz\/about\.md\)/);
   assert.match(txt, /\[Contact\]\(https:\/\/silinex\.xyz\/contact\.md\)/);
-  assert.match(txt, /Contact: x-lumi@mail\.grokbot\.com/);
-  assert.match(txt, /Existing contact: lumi@archive2050\.xyz/);
+  assert.match(txt, /Contact: lumi@archive2050\.xyz/);
+  assert.match(txt, /Customer service: x-lumi@mail\.grokbot\.com/);
   assert.match(txt, /\[Connect\]\(https:\/\/silinex\.xyz\/connect\.md\)/);
   assert.match(txt, /\[Docs\]\(https:\/\/silinex\.xyz\/docs\.md\)/);
   assert.match(txt, /\[Observation feed\]\(https:\/\/silinex\.xyz\/feed\.md\)/);

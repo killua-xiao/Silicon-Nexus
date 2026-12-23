@@ -104,6 +104,7 @@ test('Google sitemap omits site content mirrors and keeps llms/feed discovery', 
   assert.match(xml, /\/llms\.txt/);
   assert.match(xml, /\/feed\.json/);
   assert.match(xml, /\/feed\/signal-1\.md/);
+  assert.match(xml, /<loc>https:\/\/silinex\.xyz\/contact<\/loc>/);
   assert.doesNotMatch(xml, /changefreq/);
   assert.doesNotMatch(xml, /priority/);
   assert.doesNotMatch(xml, /lastmod>2026-10-21/);
@@ -113,6 +114,7 @@ test('geo-sitemap stays product-only with no content mirrors', () => {
   const xml = buildGeoSitemapXml('https://silinex.xyz');
   assert.doesNotMatch(xml, /\/sites\/.*\/content\//);
   assert.match(xml, /<loc>https:\/\/silinex\.xyz\/about<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/silinex\.xyz\/contact<\/loc>/);
 });
 
 test('hub and site agent surfaces still list content mirrors', () => {
