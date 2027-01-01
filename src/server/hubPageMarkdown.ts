@@ -219,9 +219,13 @@ Contact: ${SITE_LEGAL.contactEmail}
 
 ${SITE_LEGAL.productName} is operated at ${SITE_LEGAL.siteUrl} (ICP ${SITE_LEGAL.icp}). This policy explains how we handle personal information when you use the website, console, API, or MCP.
 
-## Advertising
+## Advertising and cookies
 
-This site uses Google AdSense. This may involve third-party advertising cookies.
+Third-party vendors, including Google, use cookies to serve ads based on your prior visits to this website or other websites.
+
+Google's use of advertising cookies enables it and its partners to serve ads based on your visit to this site and/or other sites on the Internet. Other third-party vendors and ad networks may also use cookies to serve ads through Google AdSense. See [how Google uses information from sites or apps that use its services](https://policies.google.com/technologies/partner-sites).
+
+You can turn off personalized advertising in [Google Ads Settings](https://adssettings.google.com/), or opt out of some third-party vendors' use of cookies for personalized advertising at [aboutads.info](https://www.aboutads.info/choices/).
 
 ## What we collect
 

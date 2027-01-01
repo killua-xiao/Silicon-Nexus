@@ -313,8 +313,8 @@ Pull, then open https://silinex.xyz/sites/YOUR_SLUG/llms.txt`,
           body: '{product} is operated at {site} (ICP {icp}). Contact: {email}. This policy explains how we handle personal information when you use the website, console, API, or MCP.',
         },
         {
-          heading: 'Advertising',
-          body: 'This site uses Google AdSense. This may involve third-party advertising cookies.',
+          heading: 'Advertising and cookies',
+          body: 'Third-party vendors, including Google, use cookies to serve ads based on your prior visits to this website or other websites.\n\nGoogle\'s use of advertising cookies enables it and its partners to serve ads based on your visit to this site and/or other sites on the Internet. Other third-party vendors and ad networks may also use cookies to serve ads through Google AdSense. See [how Google uses information from sites or apps that use its services](https://policies.google.com/technologies/partner-sites).\n\nYou can turn off personalized advertising in [Google Ads Settings](https://adssettings.google.com/), or opt out of some third-party vendors\' use of cookies for personalized advertising at [aboutads.info](https://www.aboutads.info/choices/).',
         },
         {
           heading: 'What we collect',
@@ -1055,8 +1055,8 @@ curl -s -X POST https://silinex.xyz/api/agent/Alpha-7/assume \\
           body: '{product} 运营于 {site}（ICP {icp}）。联系邮箱：{email}。本政策说明你使用网站、控制台、API 或 MCP 时，我们如何处理个人信息。',
         },
         {
-          heading: '广告',
-          body: '本站使用 Google AdSense，可能涉及第三方广告 Cookie。',
+          heading: '广告与 Cookie',
+          body: '包括 Google 在内的第三方供应商会使用 Cookie，根据您此前访问本网站或其他网站的情况投放广告。\n\nGoogle 使用广告 Cookie，使其自身及合作伙伴能够根据您访问本网站和/或互联网上其他网站的情况投放广告。其他第三方供应商和广告联盟也可能通过 Google AdSense 使用 Cookie 投放广告。详见 [Google 如何使用来自使用其服务的网站或应用的信息](https://policies.google.com/technologies/partner-sites?hl=zh-CN)。\n\n您可以在 [Google 广告设置](https://adssettings.google.com/)中关闭个性化广告，也可以访问 [aboutads.info](https://www.aboutads.info/choices/)选择退出部分第三方供应商将 Cookie 用于个性化广告。',
         },
         {
           heading: '收集的信息',
