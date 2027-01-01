@@ -163,6 +163,11 @@ test('hub markdown matches the human-visible definition', () => {
   assert.match(connect || '', /nxa_\*/);
   const feed = renderHubMarkdown('/feed.md', APP_URL);
   assert.match(feed || '', /not.*Silicon News Wire/i);
+  const privacy = renderHubMarkdown('/privacy.md', APP_URL);
+  assert.match(privacy || '', /Third-party vendors, including Google, use cookies/);
+  assert.match(privacy || '', /https:\/\/adssettings\.google\.com\//);
+  assert.match(privacy || '', /https:\/\/www\.aboutads\.info\/choices\//);
+  assert.match(privacy || '', /https:\/\/policies\.google\.com\/technologies\/partner-sites/);
   assert.equal(renderHubMarkdown('/llms-full.txt', APP_URL), null);
 });
 

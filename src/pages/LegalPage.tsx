@@ -2,6 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { WirePublicShell } from '../components/WirePublicShell';
 import { useT } from '../i18n/I18nProvider';
 import { SITE_LEGAL } from '../legal/site';
+import { renderLegalBody } from '../lib/legalBody';
 import { PUBLIC_LIST_PRICES } from '../lib/planPrice';
 
 function fill(text: string) {
@@ -39,7 +40,7 @@ export function LegalPage() {
           {copy.sections.map((section) => (
             <section key={section.heading}>
               <h2 className="text-base font-semibold text-ink">{section.heading}</h2>
-              <p className="mt-2 whitespace-pre-wrap">{fill(section.body)}</p>
+              {renderLegalBody(fill(section.body))}
             </section>
           ))}
         </div>
